@@ -112,6 +112,9 @@ Any object can have `scale`, `style` (CSS, camelCase) and `pinned`: a part of an
 those words. `paint` restyles a part by its name: `{ "row": { "backgroundColor": "#fff" } }`; `"*"` is
 the whole recording. Hide a column with `{ "display": "none" }`.
 
+**Aiming at a place inside a piece.** What a Remotion piece draws has no named parts. Put a `box` with
+no style over the place, and `press` or `open` from that.
+
 **Cues for a Remotion piece.** `{ "when": "rent.end" }` anywhere in `props` becomes the composition's
 own frame number at that moment.
 
@@ -160,11 +163,14 @@ own frame number at that moment.
 }
 ```
 
-`css` is the piece to keep. `labels` name what the page has no name for: `row 1`, `row 2`. Before
+`before` is what to do on the page first, in order: `click` (a selector; it presses the middle of what
+it finds, and stops if there is nothing), `press` (the same, but goes on without it), `until` (wait
+for a selector) and `wait` (seconds). `css` is the piece to keep. `labels` name what the page has no name for: `row 1`, `row 2`. Before
 recording, the mouse is taken off the page.
 
 **Things that move about need names of their own.** With a `key`, where in it its name is, a row goes
-by that name wherever it stands, and so does what it holds (`score: Oslo`). That is what lets one
+by that name wherever it stands, and so does what it holds (`score: Oslo`). Only a part with a `key` of
+its own travels: a label without one stays where it was, and new rows would cover it. That is what lets one
 recording `become` another:
 
 ```json

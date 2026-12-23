@@ -94,7 +94,7 @@ export function stage(shot: Shot): Staged {
       });
       cause = `${click}.end`;
       felt = `${click}@50%`;
-      if (after && !after.press)
+      if (!after?.press)
         add(pointer, "out", "Pointer away", {
           does: "leave",
           start: `${click}.end + 0.3s`,

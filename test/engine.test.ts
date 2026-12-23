@@ -346,3 +346,14 @@ test("the scenes in the reference work as written", async () => {
   expect([looks.question.opacity, looks.table.opacity, looks.wants.opacity]).toEqual([1, 1, 0]);
   expect(looks.table.rect.y + looks.table.rect.h / 2).toBeCloseTo(900);
 });
+
+test("a press that brings the last scene is let go of, and a scene can place what it opens on", () => {
+  const short = structuredClone(told);
+  const { first, pressed } = told.scenes as NonNullable<Shot["scenes"]>;
+  first.on = { table: { at: { x: 60, y: 10 } } };
+  short.scenes = { first, pressed };
+  const now = solveWith(short, lists);
+  expect(lookAt(short, now, lists, now.ends).pointer.opacity).toBe(0);
+  expect(lookAt(short, now, lists, 0).table.rect.y).toBeCloseTo(10);
+  expect(check(short, now, lists).filter(({ say }) => say.includes("jump"))).toEqual([]);
+});

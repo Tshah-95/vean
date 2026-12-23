@@ -16,7 +16,7 @@ export function check(shot: Shot, solved: Solved, sources: Sources): Finding[] {
     const { start, end } = spans[id];
     const thing = shot.objects[move.object];
     const seen = () => lookAt(shot, solved, sources, (start + end) / 2)[move.object].opacity > 0.01;
-    if (move.does !== "press" && end - start < 0.149 && seen())
+    if (move.does !== "press" && end > 0 && end - start < 0.149 && seen())
       found.push({ at: start, say: `“${move.name}” is so quick it reads as a jump.` });
     if (move.does === "press" && move.to) {
       const looks = lookAt(shot, solved, sources, start);
@@ -62,7 +62,13 @@ export function check(shot: Shot, solved: Solved, sources: Sources): Finding[] {
         ([other, m]) =>
           m.object === id && t > spans[other].start && t < spans[other].end && m.does !== "play",
       );
-      if (seen.has(id) || moving || opacity < 0.9 || !rect.w || shot.objects[id].is === "pointer")
+      if (
+        seen.has(id) ||
+        moving ||
+        opacity < 0.9 ||
+        !rect.w ||
+        ["pointer", "box"].includes(shot.objects[id].is)
+      )
         continue;
       const w = Math.min(rect.x + rect.w, shot.size.w) - Math.max(rect.x, 0);
       const h = Math.min(rect.y + rect.h, shot.size.h) - Math.max(rect.y, 0);
