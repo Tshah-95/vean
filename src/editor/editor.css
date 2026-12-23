@@ -1,0 +1,211 @@
+:root {
+  color-scheme: light;
+  --ink: #17181c;
+  --soft: #6b6e76;
+  --line: #e3e4e8;
+  --bar: #a9b8d6;
+  --on: #1f3fbf;
+  font:
+    14px / 1.45 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f6f6f8;
+}
+body.bare {
+  background: none;
+  overflow: hidden;
+}
+.vean-stage * {
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.editor {
+  display: grid;
+  gap: 20px;
+  padding: 20px;
+  max-width: 1500px;
+  margin: 0 auto;
+}
+@media (min-width: 900px) {
+  .editor {
+    grid-template-columns: minmax(300px, 440px) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.editor h1 {
+  font-size: 18px;
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+.editor button {
+  font: inherit;
+  color: inherit;
+}
+.view {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 8px 30px rgb(0 0 0 / 0.08);
+}
+.view .grab {
+  position: absolute;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 10px;
+  outline: 2px dashed var(--on);
+  outline-offset: 4px;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+.controls button {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 9px;
+  padding: 8px 14px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.controls button:hover {
+  border-color: var(--soft);
+}
+.controls button.main {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+  min-width: 84px;
+}
+.controls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.clock {
+  margin-left: auto;
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.card {
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line);
+  padding: 16px;
+  margin-bottom: 20px;
+}
+.card h2 {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.rows {
+  position: relative;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.row {
+  display: flex;
+  height: 28px;
+  align-items: center;
+}
+.row .label {
+  width: 150px;
+  flex: none;
+  padding-right: 12px;
+  font-size: 13px;
+  color: var(--soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row.picked .label {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lane {
+  position: relative;
+  flex: 1;
+  height: 100%;
+}
+.bar {
+  position: absolute;
+  top: 5px;
+  height: 18px;
+  min-width: 6px;
+  border: 0;
+  padding: 0;
+  border-radius: 5px;
+  background: var(--bar);
+  cursor: grab;
+  touch-action: pan-y;
+}
+.picked .bar {
+  background: var(--on);
+}
+.bar.part {
+  opacity: 0.45;
+  cursor: default;
+}
+.edge {
+  position: absolute;
+  top: 5px;
+  width: 12px;
+  height: 18px;
+  cursor: col-resize;
+  touch-action: pan-y;
+}
+.head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 150px;
+  right: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.head i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--on);
+}
+.about {
+  border-top: 1px solid var(--line);
+  margin: 14px 0 0;
+  padding-top: 12px;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.list button {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.list button:hover {
+  text-decoration: underline;
+}
+.dim {
+  color: var(--soft);
+  font-size: 13px;
+}

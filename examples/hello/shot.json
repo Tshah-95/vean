@@ -1,0 +1,19 @@
+{
+  "name": "Hello",
+  "size": { "w": 1080, "h": 1080 },
+  "fps": 30,
+  "background": "#eef1fa",
+  "ends": "send.end + 1.2s",
+  "objects": {
+    "title": { "is": "text", "says": "Three orders.\nOne press.", "at": { "x": 540, "y": 190 }, "size": { "w": 900, "h": 220 }, "style": { "font": "600 96px/1.1 system-ui, sans-serif", "letterSpacing": "-0.03em", "textAlign": "center" } },
+    "orders": { "is": "app", "capture": "orders", "pad": 24, "at": { "x": 540, "y": 660 }, "scale": 1.9, "parts": { "each": { "label": "order" }, "first": { "name": "send 1" } }, "style": { "borderRadius": 20, "boxShadow": "0 10px 30px rgb(20 30 80 / 0.15)" } },
+    "pointer": { "is": "pointer", "at": { "x": 980, "y": 1150 }, "size": { "w": 80, "h": 80 } }
+  },
+  "moves": {
+    "title-in": { "name": "Title in", "object": "title", "does": "appear", "start": "0s", "lasts": 0.6 },
+    "card-in": { "name": "Card in", "object": "orders", "does": "appear", "by": 60, "start": "title-in@60%", "lasts": 0.6 },
+    "rows": { "name": "Orders in turn", "object": "orders", "does": "show", "part": "each", "every": 0.2, "start": "card-in@70%", "lasts": 0.4 },
+    "reach": { "name": "Pointer arrives", "object": "pointer", "does": "travel", "to": "orders.first", "start": "rows.end + 0.4s", "lasts": 0.8 },
+    "send": { "name": "Press send", "object": "pointer", "does": "press", "to": "orders.first", "start": "reach.end + 0.12s", "lasts": 0.2 }
+  }
+}

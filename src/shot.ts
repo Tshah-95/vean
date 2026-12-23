@@ -1,0 +1,101 @@
+// The document: named objects, and moves that say what happens to them. Plain JSON, written by a
+// person's drags and an AI's edits alike.
+import type { When } from "./time";
+
+export type Point = { x: number; y: number };
+export type Size = { w: number; h: number };
+export type Rect = Point & Size;
+/** Which parts of a recording a name stands for: the smallest that say something, or a label. */
+export type Pick = { says?: string; kind?: string; label?: string; name?: string };
+
+export type Thing = {
+  is: "text" | "app" | "footage" | "remotion" | "pointer" | "box";
+  /** Its center at rest, in the frame's pixels; from the part's top left when pinned. */
+  at: Point;
+  /** Left out for a recording, which has its own. */
+  size?: Size;
+  scale?: number;
+  /** Rides a part of another object ("calendar.day"), camera and all. */
+  pinned?: string;
+  /** CSS laid on the object itself. */
+  style?: Record<string, string | number>;
+
+  /** text */
+  says?: string;
+  /** app: a recording in captures/, the room around it, names for its parts, and restyling. */
+  capture?: string;
+  pad?: number;
+  parts?: Record<string, Pick>;
+  paint?: Record<string, Record<string, string | number>>;
+  /** footage: a clip in footage/, the part of its picture shown, and whether only the person. */
+  clip?: string;
+  window?: Rect;
+  cutout?: boolean;
+  /** remotion: a composition of the bundled project, and its props. `{"when": "row.start"}`
+   * anywhere in them becomes the composition's own frame number at that moment. */
+  piece?: string;
+  props?: Record<string, unknown>;
+};
+
+export type Verb =
+  | "appear"
+  | "leave"
+  | "go"
+  | "zoom"
+  | "open"
+  | "fold"
+  | "unfold"
+  | "show"
+  | "quiet"
+  | "swap"
+  | "dim"
+  | "travel"
+  | "press"
+  | "swell"
+  | "play"
+  | "say"
+  | "reframe";
+
+export type Move = {
+  name: string;
+  object: string;
+  does: Verb;
+  /** Two of start, end and lasts; or `rides`, for a move that is part of another. */
+  start?: When;
+  end?: When;
+  lasts?: number;
+  rides?: string;
+  /** How far, in pixels or as a share, by the verb. */
+  by?: number;
+  /** The parts it is about; several arrive `every` so many seconds, in one of these ways. */
+  part?: string;
+  every?: number;
+  how?: "rise" | "write" | "pop" | "fade";
+  /** Another object, or a part of one ("filters.drive"). */
+  to?: string;
+  from?: string;
+  onto?: string;
+  offset?: Point;
+  /** go: where it ends up. */
+  at?: Point;
+  scale?: number;
+  /** swap: the recording it becomes. */
+  capture?: string;
+  /** play: seconds of a clip, or frames of a composition; which seconds are heard; words said. */
+  cut?: [number, number];
+  hear?: [number, number];
+  words?: Record<string, [number, number]>;
+  /** reframe: the box it moves to and the part of the picture shown there. */
+  into?: Rect;
+  window?: Rect;
+};
+
+export type Shot = {
+  name: string;
+  size: Size;
+  fps: number;
+  background: string;
+  ends: When;
+  objects: Record<string, Thing>;
+  moves: Record<string, Move>;
+};

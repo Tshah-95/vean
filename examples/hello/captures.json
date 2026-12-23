@@ -1,0 +1,1 @@
+{ "orders": { "from": "/app.html", "css": "main", "wide": 520, "high": 400, "labels": { "order": "li", "send": "li button" } } }
