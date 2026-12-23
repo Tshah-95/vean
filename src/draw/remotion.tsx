@@ -20,10 +20,26 @@ type RemotionWindow = Window & {
 /** What each piece on the stage is still drawing; the exporter waits for all of it. */
 export const drawing = new Map<string, Promise<unknown>>();
 
-const until = async (ready: () => boolean, what: string) => {
+/** What a piece last said went wrong. It may be nothing, so it is only told if the piece stalls. */
+const wrong = new WeakMap<Window, string>();
+const listen = (inside: Window) => {
+  if (wrong.has(inside)) return;
+  wrong.set(inside, "");
+  inside.addEventListener("error", ({ message }) => wrong.set(inside, message));
+  inside.addEventListener("unhandledrejection", ({ reason }) =>
+    wrong.set(inside, String(reason?.message ?? reason)),
+  );
+};
+
+const until = async (ready: () => boolean, what: string, inside?: Window) => {
   const began = performance.now();
+  let failed = 0;
   while (!ready()) {
-    if (performance.now() - began > 60_000) throw new Error(`Waited too long for ${what}.`);
+    const now = performance.now();
+    const said = inside && wrong.get(inside);
+    if (said) failed ||= now;
+    if (now - began > 60_000 || (failed && now - failed > 5_000))
+      throw new Error(`Waited too long for ${what}.${said ? ` It said: ${said}` : ""}`);
     await new Promise((done) => setTimeout(done, 4));
   }
 };
@@ -52,9 +68,14 @@ export function Piece({
         "the Remotion project",
       );
       const inside = win() as RemotionWindow;
+      listen(inside);
       // The project's list of compositions exists once its root has run.
       inside.remotion_setBundleMode({ type: "evaluation" });
-      await until(() => inside.remotion_renderReady === true, "the Remotion project to load");
+      await until(
+        () => inside.remotion_renderReady === true,
+        "the Remotion project to load",
+        inside,
+      );
       const found = (await inside.getStaticCompositions?.())?.find((one) => one.id === name);
       if (!found) throw new Error(`The Remotion project has no composition called ${name}.`);
       setSize({ w: found.width, h: found.height });
@@ -67,7 +88,7 @@ export function Piece({
         compositionHeight: found.height,
         compositionWidth: found.width,
       });
-      await until(() => inside.remotion_renderReady === true, `${name} to start`);
+      await until(() => inside.remotion_renderReady === true, `${name} to start`, inside);
       return inside;
     };
     opened.current = open();
@@ -89,7 +110,11 @@ export function Piece({
         const inside = (await opened.current) as RemotionWindow;
         drawn = wanted.current;
         inside.remotion_setFrame(drawn, name, 1);
-        await until(() => inside.remotion_renderReady === true, `${name} at frame ${drawn}`);
+        await until(
+          () => inside.remotion_renderReady === true,
+          `${name} at frame ${drawn}`,
+          inside,
+        );
         await inside.document.fonts.ready;
       }
     };
