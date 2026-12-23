@@ -1,3 +1,16 @@
+# Making a film
+
+**Before you animate.** Most of a film is decided before anything moves.
+
+1. Write down everything the request asks for, one line each.
+2. Write the story as moments: what the viewer sees, and what they understand by the end of it. A
+   list of features is not a story; a question, something at stake and an answer is.
+3. Put each line from the first list beside the moment that shows it. Anything with no moment is
+   missing. Anything seen once in passing, when the request gave it weight, is as good as missing.
+4. Only then record the states the moments need, and write the moves.
+
+Do the third step again when you think it is finished, from the exported film and not from memory.
+
 # What a shot can say
 
 ## The file

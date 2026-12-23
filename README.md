@@ -46,7 +46,7 @@ be shown in turn, restyled, aimed at (`panel.save`) or pinned to. Record a secon
 **A Remotion composition can take its cues from the timeline.** Anywhere in its props,
 `{ "when": "rent.end" }` becomes the composition's own frame number at that moment.
 
-Everything a shot can say is in [REFERENCE.md](REFERENCE.md).
+How to plan a film, and everything a shot can say, is in [REFERENCE.md](REFERENCE.md). Read it first.
 
 ## For an AI
 
