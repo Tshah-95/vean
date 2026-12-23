@@ -17,6 +17,9 @@ export type Wanted = {
   /** Names for what the page has no name for: {"note": "li p"} makes "note 1", "note 2"... */
   labels?: Record<string, string>;
   before?: ({ click: string } | { until: string } | { wait: number })[];
+  /** Recordings that change what the app has saved take turns, lowest first; the rest of a turn
+   * (none is turn 0) run together. */
+  turn?: number;
 };
 type Taken = Omit<Recording, "from" | "taken" | "how"> & { fonts: { css: string; src: string }[] };
 
@@ -274,23 +277,27 @@ export async function capture(project: Project, names: string[], start: string) 
   const chosen = names.length ? names : Object.keys(all);
   for (const folder of ["captures", "files"])
     await mkdir(project.path(folder), { recursive: true });
-  const taken = await Promise.all(
-    chosen.map((name) => {
-      const wanted = all[name];
-      if (!wanted) throw new Error(`captures.json has no "${name}".`);
-      return withChrome({ w: wanted.wide ?? 1240, h: wanted.high ?? 1400 }, async (newTab) => {
-        const tab = await newTab();
-        await tab.open(start);
-        await tab.until(
-          `document.readyState === "complete" && location.origin !== "null"`,
-          start,
-          30,
-        );
-        await Bun.sleep(1500);
-        return take(project, tab, name, wanted, await tab.run<string>("location.origin"));
-      });
-    }),
-  );
+  const one = (name: string) => {
+    const wanted = all[name];
+    if (!wanted) throw new Error(`captures.json has no "${name}".`);
+    return withChrome({ w: wanted.wide ?? 1240, h: wanted.high ?? 1400 }, async (newTab) => {
+      const tab = await newTab();
+      await tab.open(start);
+      await tab.until(
+        `document.readyState === "complete" && location.origin !== "null"`,
+        start,
+        30,
+      );
+      await Bun.sleep(1500);
+      return take(project, tab, name, wanted, await tab.run<string>("location.origin"));
+    });
+  };
+  const turns = [...new Set(chosen.map((name) => all[name]?.turn ?? 0))].sort((a, b) => a - b);
+  const taken: Awaited<ReturnType<typeof one>>[] = [];
+  for (const turn of turns)
+    taken.push(
+      ...(await Promise.all(chosen.filter((name) => (all[name]?.turn ?? 0) === turn).map(one))),
+    );
   const known = project.path("files", "fonts.css");
   const had = existsSync(known) ? (await readFile(known, "utf8")).split("\n\n") : [];
   const faces = new Set(

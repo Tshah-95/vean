@@ -95,3 +95,15 @@ test("the check says what a viewer would trip on", () => {
     "“Press send” presses while the pointer is still moving.",
   ]);
 });
+
+test("a thing can become one recording and then another", () => {
+  const twice = structuredClone(shot);
+  const swap = (capture: string, start: string) =>
+    ({ name: capture, object: "orders", does: "swap", capture, start, lasts: 0.2 }) as const;
+  twice.moves.one = swap("sent", "1s");
+  twice.moves.two = swap("done", "3s");
+  const at = (t: number) => lookAt(twice, solveWith(twice, material), material, t).orders.swap;
+  expect(at(0.5)).toBeUndefined();
+  expect(at(2)).toEqual({ from: undefined, capture: "sent", p: 1 });
+  expect(at(4)).toEqual({ from: "sent", capture: "done", p: 1 });
+});

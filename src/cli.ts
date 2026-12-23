@@ -40,8 +40,7 @@ if (!command || !folder) {
 
 async function main() {
   const project = new Project(resolve(folder));
-  const { shot, changes } = await project.load();
-  // A film may be recording what it will be drawn from.
+  // A film can be recorded for before its shot.json exists.
   if (command === "capture") {
     if (!start) throw new Error("Say where to begin: --start <url>, a page or a sign-in link.");
     for (const { name, recording, faces } of await capture(project, rest, start))
@@ -55,6 +54,7 @@ async function main() {
     console.log(name, await clip(project, name, video, Number(from), Number(lasts), cutout));
     return;
   }
+  const { shot, changes } = await project.load();
   const material = await project.material();
   if (command === "parts") {
     for (const [name, { parts }] of Object.entries(material.recordings))

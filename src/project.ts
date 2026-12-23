@@ -30,9 +30,7 @@ export function print(shot: Shot) {
 }
 
 export class Project {
-  constructor(readonly folder: string) {
-    if (!existsSync(this.path("shot.json"))) throw new Error(`There is no shot.json in ${folder}.`);
-  }
+  constructor(readonly folder: string) {}
   path(...parts: string[]) {
     return join(this.folder, ...parts);
   }
@@ -61,6 +59,8 @@ export class Project {
   }
 
   async load(): Promise<Saved> {
+    if (!existsSync(this.path("shot.json")))
+      throw new Error(`There is no shot.json in ${this.folder}.`);
     const text = await readFile(this.path("shot.json"), "utf8");
     const changes = (await this.log()).map(({ before: _, ...change }) => change).reverse();
     return { shot: JSON.parse(text), version: versionOf(text), changes: changes.slice(0, 30) };

@@ -248,7 +248,7 @@ export function Stage({
           >
             {thing.is === "text" ? <Text thing={thing} look={look} /> : null}
             {recording && (swap?.p ?? 0) < 1 ? (
-              <Recorded thing={thing} look={look} sources={material} />
+              <Recorded thing={thing} look={look} sources={material} capture={swap?.from} />
             ) : null}
             {recording && swap && swap.p > 0 ? (
               <div style={{ position: "absolute", inset: 0, opacity: swap.p }}>

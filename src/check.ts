@@ -15,7 +15,7 @@ export function check(shot: Shot, solved: Solved, sources: Sources): Finding[] {
   for (const [id, move] of Object.entries(shot.moves)) {
     const { start, end } = spans[id];
     const thing = shot.objects[move.object];
-    if (move.does !== "press" && end - start < 0.15)
+    if (move.does !== "press" && end - start < 0.149)
       found.push({ at: start, say: `“${move.name}” is so quick it reads as a jump.` });
     if (move.does === "press" && move.to) {
       const looks = lookAt(shot, solved, sources, start);

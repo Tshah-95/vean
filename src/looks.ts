@@ -18,8 +18,8 @@ export type Look = {
   shown: Record<string, { how: NonNullable<Move["how"]>; pieces: number[] }>;
   /** Parts everything else steps back from. */
   quiet?: { part: string; to: number };
-  /** The recording it is becoming, and how far. */
-  swap?: { capture: string; p: number };
+  /** The recording it is becoming, how far, and the one it was before that. */
+  swap?: { from?: string; capture: string; p: number };
   /** When each word said so far arrived. */
   spoken: number[];
 };
@@ -220,7 +220,8 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
         look.quiet = { part: move.part ?? "", to: mix(1, move.by ?? 0.3, p) };
         break;
       case "swap":
-        look.swap = { capture: move.capture ?? "", p };
+        // The latest one begun; whatever came before it has already happened.
+        if (raw(id) > 0) look.swap = { from: look.swap?.capture, capture: move.capture ?? "", p };
         break;
       case "travel": {
         // A pointer is placed by its tip. Where one trip ends the next begins.

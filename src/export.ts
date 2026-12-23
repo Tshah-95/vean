@@ -46,7 +46,8 @@ async function draw(
       await Promise.all(
         ready.map(async (at, k) => {
           // A run-up for tabs that begin partway: a map or a piece loads what it shows by then.
-          for (let i = Math.max(0, k * run - RUN_UP); i < k * run; i++) await at(times[i]);
+          for (let i = Math.max(0, k * run - RUN_UP); i < Math.min(times.length, k * run); i++)
+            await at(times[i]);
           for (let i = k * run; i < Math.min(times.length, (k + 1) * run); i++) {
             drawn.set(i, await at(times[i]));
             if (i === next) await hand();
