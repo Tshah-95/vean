@@ -40,7 +40,8 @@ someone says, `talk(hello).start`.
 
 **Objects** are `text`, `box`, `pointer`, `footage`, `remotion`, and `app`: a recording of your
 product. A recording keeps real type and shapes, so it is sharp at any size, and any named part can
-be shown in turn, restyled, aimed at (`panel.save`), pinned to, or swapped for another state.
+be shown in turn, restyled, aimed at (`panel.save`) or pinned to. Record a second state and it can
+`become` it: rows keep their names, so a new ranking is one move.
 
 **A Remotion composition can take its cues from the timeline.** Anywhere in its props,
 `{ "when": "rent.end" }` becomes the composition's own frame number at that moment.

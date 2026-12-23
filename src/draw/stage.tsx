@@ -1,6 +1,7 @@
 // Draws one moment of a shot. It keeps no time of its own, so the preview and the export are the
 // same picture.
 import { type CSSProperties, memo, useMemo } from "react";
+import { become } from "../become";
 import {
   framesOf,
   type Look,
@@ -21,27 +22,31 @@ import { Piece } from "./remotion";
 
 export type Material = Sources & { clips: Record<string, Clip> };
 
-/** Redrawn only when something inside it changes; the camera moves the whole. */
+/** A recording, or one on its way to becoming another. Redrawn only when something inside it
+ * changes: the camera moves the whole. */
 const Recorded = memo(
-  function Recorded({
-    thing,
-    look,
-    sources,
-    capture,
-  }: {
-    thing: Thing;
-    look: Look;
-    sources: Sources;
-    capture?: string;
-  }) {
-    const recording = recordingOf(thing, sources, capture);
-    return recording ? <DrawRecording recording={recording} thing={thing} look={look} /> : null;
+  function Recorded({ thing, look, sources }: { thing: Thing; look: Look; sources: Sources }) {
+    const { from, to, p } = look.become ?? { p: 0 };
+    const was = recordingOf(thing, sources, from);
+    const is = to ? recordingOf(thing, sources, to) : undefined;
+    if (!was) return null;
+    if (!is || p <= 0) return <DrawRecording recording={was} thing={thing} look={look} />;
+    if (p >= 1) return <DrawRecording recording={is} thing={thing} look={look} />;
+    const { leaving, entering, over } = become(was, is, p);
+    return (
+      <>
+        <DrawRecording recording={was} thing={thing} look={look} shifts={leaving} />
+        <div style={{ position: "absolute", inset: 0, opacity: over }}>
+          <DrawRecording recording={is} thing={thing} look={look} shifts={entering} />
+        </div>
+      </>
+    );
   },
   (a, b) =>
     a.thing === b.thing &&
     a.sources === b.sources &&
-    a.capture === b.capture &&
-    JSON.stringify([a.look.shown, a.look.quiet]) === JSON.stringify([b.look.shown, b.look.quiet]),
+    JSON.stringify([a.look.shown, a.look.quiet, a.look.become]) ===
+      JSON.stringify([b.look.shown, b.look.quiet, b.look.become]),
 );
 
 function Pointer({ look, since }: { look: Look; since: number }) {
@@ -212,7 +217,6 @@ export function Stage({
       );
     }
     const pad = thing.pad ?? 0;
-    const swap = look.swap;
     const recording = recordingOf(thing, material);
     // The box can be another shape than its contents while it opens or folds, so it clips them.
     return (
@@ -233,7 +237,7 @@ export function Stage({
             boxSizing: "border-box",
             position: "relative",
             backgroundColor: recording?.ground,
-            overflow: look.done.open || look.done.fold ? "hidden" : undefined,
+            overflow: look.done.open || look.done.fold || look.become ? "hidden" : undefined,
             ...(thing.style as CSSProperties),
           }}
         >
@@ -247,14 +251,7 @@ export function Stage({
             }}
           >
             {thing.is === "text" ? <Text thing={thing} look={look} /> : null}
-            {recording && (swap?.p ?? 0) < 1 ? (
-              <Recorded thing={thing} look={look} sources={material} capture={swap?.from} />
-            ) : null}
-            {recording && swap && swap.p > 0 ? (
-              <div style={{ position: "absolute", inset: 0, opacity: swap.p }}>
-                <Recorded thing={thing} look={look} sources={material} capture={swap.capture} />
-              </div>
-            ) : null}
+            {recording ? <Recorded thing={thing} look={look} sources={material} /> : null}
           </div>
           {look.done.dim ? (
             <div

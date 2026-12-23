@@ -1,6 +1,6 @@
 // When things happen. A time is seconds ("1.5s") or a point on another move ("fold.end + 0.2s",
 // "zoom@40%", "talk(hello).start"), so changing one move carries everything that waits on it.
-import type { Move, Shot } from "./shot";
+import type { Move, Shot, Verb } from "./shot";
 
 export type When = string;
 export type Span = { start: number; end: number };
@@ -40,9 +40,32 @@ export function writeWhen({ move, word, point, plus }: Anchor): When {
   return `${move}${word ? `(${word})` : ""}${at}${tail}`;
 }
 
+/** How long each thing usually takes, in seconds at pace 1. A clip or a piece says its own. */
+const USUAL: Partial<Record<Verb, number>> = {
+  appear: 0.4,
+  leave: 0.35,
+  go: 0.7,
+  become: 1,
+  show: 0.4,
+  quiet: 0.4,
+  dim: 0.4,
+  travel: 0.7,
+  press: 0.2,
+  swell: 0.5,
+  zoom: 2.2,
+  open: 0.7,
+  fold: 0.55,
+  unfold: 0.7,
+  reframe: 0.6,
+};
+
+/** How long a move takes, or each of its pieces: what it says, or what its kind usually takes. */
+export const lastsOf = (shot: Shot, move: Move) =>
+  move.lasts ?? (USUAL[move.does] ?? 0) * (shot.pace ?? 1);
+
 /** From a move's first piece starting to its last piece ending. */
-const length = (move: Move, pieces: number) =>
-  (move.lasts ?? 0) + Math.max(0, pieces - 1) * (move.every ?? 0);
+const length = (shot: Shot, move: Move, pieces: number) =>
+  lastsOf(shot, move) + Math.max(0, pieces - 1) * (move.every ?? 0);
 
 /** Every move's start and end. `pieces` says how many things a move shows in turn. */
 export function solve(shot: Shot, pieces: (move: Move) => number = () => 1): Solved {
@@ -74,8 +97,12 @@ export function solve(shot: Shot, pieces: (move: Move) => number = () => 1): Sol
       if (given) throw new Error(`${id} rides ${move.rides}, so it takes no time of its own.`);
       found = { ...span(move.rides) };
     } else {
-      if (given !== 2) throw new Error(`${id} needs exactly two of start, end and lasts.`);
-      const long = length(move, pieces(move));
+      const usual = given === 1 && move.lasts === undefined && USUAL[move.does] !== undefined;
+      if (given !== 2 && !usual)
+        throw new Error(
+          `${id} needs two of start, end and lasts, or one edge and the usual length.`,
+        );
+      const long = length(shot, move, pieces(move));
       const start = move.start === undefined ? time(move.end as When) - long : time(move.start);
       found = { start, end: move.end === undefined ? start + long : time(move.end) };
     }

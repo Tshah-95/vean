@@ -1,8 +1,8 @@
 // Draws a recording back as the app drew it, letting the shot restyle any part, hold its words
 // back, or turn it into another recording of the same place.
 import { type CSSProperties, createElement, type ReactNode } from "react";
-import type { Look } from "../looks";
-import { linear } from "../looks";
+import type { Shift } from "../become";
+import { type Hush, type Look, linear, mix } from "../looks";
 import { type Element, type Part, pick, type Recording } from "../recording";
 import type { Thing } from "../shot";
 
@@ -33,51 +33,102 @@ function Written({ text, p }: { text: string; p: number }) {
 
 /** A recording keeps only what differs from a bare element, so it is drawn on bare elements. */
 const RESET =
-  ".vean-recording * { box-sizing: content-box; margin: 0; padding: 0; border-width: 0; max-width: none; }";
+  ".vean-recording { isolation: isolate; } .vean-recording * { box-sizing: content-box; margin: 0; padding: 0; border-width: 0; max-width: none; }";
 
-type Dress = { style?: CSSProperties; write?: number };
+/** What the shot does to one part: things that add up are kept as numbers until they are drawn. */
+type Dress = {
+  style: CSSProperties;
+  opacity: number;
+  dx: number;
+  dy: number;
+  scale: number;
+  above?: boolean;
+  write?: number;
+};
 
-/** What the shot does to each part right now: its paint, how far it has arrived, who is quiet. */
-function dressing(recording: Recording, thing: Thing, look: Look) {
+/** What the shot does to each part right now: its paint, how far it has arrived, who is quiet,
+ * and where it is on its way to. */
+function dressing(recording: Recording, thing: Thing, look: Look, shifts?: Map<Part, Shift>) {
   const dress = new Map<Part, Dress>();
-  const add = (part: Part, style: CSSProperties) => {
-    const had = dress.get(part) ?? {};
-    dress.set(part, { ...had, style: { ...had.style, ...style } });
+  const on = (part: Part) => {
+    let now = dress.get(part);
+    if (!now) {
+      now = { style: {}, opacity: 1, dx: 0, dy: 0, scale: 1 };
+      dress.set(part, now);
+    }
+    return now;
   };
-  const named = (name: string) => pick(recording, thing.parts?.[name] ?? { name });
+  const named = (name: string) =>
+    pick(recording, thing.parts?.[name] ?? { name }).map(([, part]) => part);
   // "*" is the whole of it, which the drawing takes care of.
   for (const [name, style] of Object.entries(thing.paint ?? {}))
-    if (name !== "*") for (const [, part] of named(name)) add(part, style as CSSProperties);
-  for (const [name, { how, pieces }] of Object.entries(look.shown)) {
-    named(name).forEach(([, part], i) => {
+    if (name !== "*") for (const part of named(name)) Object.assign(on(part).style, style);
+  for (const [name, { how, pieces }] of Object.entries(look.shown))
+    named(name).forEach((part, i) => {
       const p = pieces[i] ?? 1;
-      if (how === "write") dress.set(part, { ...dress.get(part), write: p });
-      else if (how === "fade") add(part, { opacity: p });
-      else if (how === "pop")
-        add(part, { opacity: linear(p, 0, 0.5), transform: `scale(${0.6 + 0.4 * p})` });
-      else add(part, { opacity: p, transform: `translateY(${(1 - p) * 12}px)` });
+      const now = on(part);
+      if (how === "write") now.write = p;
+      else now.opacity *= how === "pop" ? linear(p, 0, 0.5) : p;
+      if (how === "pop") now.scale *= 0.6 + 0.4 * p;
+      if (how === "rise") now.dy += (1 - p) * 12;
     });
-  }
   if (look.quiet) {
-    const loud = new Set(named(look.quiet.part).map(([, part]) => part));
-    const [first] = loud;
-    for (const part of Object.values(recording.parts))
-      if (first && part.kind === first.kind && !loud.has(part))
-        add(part, { opacity: look.quiet.to });
+    const { now, before, p } = look.quiet;
+    /** How visible each part is while these are picked out. */
+    const under = (hush?: Hush) => {
+      const loud = new Set(hush ? named(hush.part) : []);
+      const [first] = loud;
+      return (part: Part) =>
+        !hush ||
+        !first ||
+        loud.has(part) ||
+        !(first.label ? part.label === first.label : part.kind === first.kind)
+          ? 1
+          : hush.to;
+    };
+    const [was, is] = [under(before), under(now)];
+    for (const part of Object.values(recording.parts)) {
+      const to = mix(was(part), is(part), p);
+      if (to < 1) on(part).opacity *= to;
+    }
+  }
+  for (const [part, { dx, dy, opacity, rises }] of shifts ?? []) {
+    const now = on(part);
+    now.dx += dx;
+    now.dy += dy;
+    now.opacity *= opacity;
+    now.above = rises;
   }
   return dress;
 }
+
+const drawn = ({ style, opacity, dx, dy, scale, above }: Dress): CSSProperties => ({
+  ...style,
+  ...(opacity < 1 ? { opacity } : {}),
+  // A traveller stacks as one piece, moving or not, or a pinned cell of one row would show through
+  // another passing over it. The ones on their way up pass over the rest.
+  ...(dx || dy || scale !== 1 || above !== undefined
+    ? {
+        transform: `translate(${dx}px, ${dy}px) scale(${scale})`,
+        zIndex: above ? 2 : 1,
+        isolation: "isolate",
+        ...(style.position ? {} : { position: "relative" }),
+      }
+    : {}),
+});
 
 export function DrawRecording({
   recording,
   thing,
   look,
+  shifts,
 }: {
   recording: Recording;
   thing: Thing;
   look: Look;
+  shifts?: Map<Part, Shift>;
 }) {
-  const dress = dressing(recording, thing, look);
+  const dress = dressing(recording, thing, look, shifts);
   const draw = (node: Element | string, key: number, written?: number): ReactNode => {
     if (typeof node === "string")
       return written === undefined ? node : <Written key={key} text={node} p={written} />;
@@ -90,7 +141,7 @@ export function DrawRecording({
           value,
         ]),
       ),
-      style: now?.style ? { ...styleFor(node.style), ...now.style } : styleFor(node.style),
+      style: now ? { ...styleFor(node.style), ...drawn(now) } : styleFor(node.style),
     };
     if (node.src) Object.assign(props, { src: node.src, alt: "" });
     const inside = node.children.map((child, i) => draw(child, i, now?.write ?? written));

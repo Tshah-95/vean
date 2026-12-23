@@ -7,7 +7,7 @@ import { place, shift, stretch } from "../edit";
 import { lookAt, solveWith, sounds } from "../looks";
 import type { Saved } from "../project";
 import type { Shot } from "../shot";
-import { sayWhen, seconds } from "../time";
+import { lastsOf, sayWhen, seconds } from "../time";
 
 type Drag = { id: string; how: "wait" | "long" | "place"; x: number; y: number; from: Shot };
 
@@ -122,7 +122,7 @@ export function Editor({ first, material }: { first: Saved; material: Material }
     const by = Math.round((dx / wide) * solveWith(held.from, material).ends * 30) / 30;
     const move = held.from.moves[held.id];
     // A move held by its end grows from its start, so its handle is on the left.
-    const long = (move.lasts ?? 0) + (move.start === undefined ? -by : by);
+    const long = lastsOf(held.from, move) + (move.start === undefined ? -by : by);
     setShot(
       held.how === "wait" ? shift(held.from, held.id, by) : stretch(held.from, held.id, long),
     );
@@ -227,7 +227,7 @@ export function Editor({ first, material }: { first: Saved; material: Material }
                       }}
                       {...handles}
                     />
-                    {move.lasts !== undefined ? (
+                    {!move.rides && !(move.start && move.end) ? (
                       <span
                         className="edge"
                         style={{
@@ -250,8 +250,8 @@ export function Editor({ first, material }: { first: Saved; material: Material }
                 : `${[
                     chosen.start && sayWhen(shot, chosen.start),
                     chosen.end && sayWhen(shot, chosen.end, "Ends"),
-                    chosen.lasts &&
-                      `Takes ${seconds(chosen.lasts)}${chosen.every ? ` each, ${seconds(chosen.every)} apart` : ""}`,
+                    !(chosen.start && chosen.end) &&
+                      `Takes ${seconds(lastsOf(shot, chosen))}${chosen.every ? ` each, ${seconds(chosen.every)} apart` : ""}`,
                   ]
                     .filter(Boolean)
                     .join(". ")}.`}

@@ -6,17 +6,26 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { type Tab, withChrome } from "./chrome";
 import type { Project } from "./project";
-import type { Element, Recording } from "./recording";
+import type { Element, Label, Recording } from "./recording";
 
-/** One recording: the page, what to press first, and which part of it to keep. */
-export type Wanted = {
-  from: string;
+type Piece = {
   css: string;
+  /** Names for what the page has no name for: {"note": "li p"} makes "note 1", "note 2"... With a
+   * key, {"row": {"css": "tr", "key": "a.name"}}, each goes by its own name wherever it is. */
+  labels?: Record<string, Label>;
+  /** CSS laid on the page for this one only: fewer columns, a narrower table. */
+  restyle?: string;
+};
+/** What to record: the page, what to press first, and which part of it to keep. */
+export type Wanted = Partial<Piece> & {
+  from: string;
+  /** Several things to keep from the page as it stands, by name, in place of one. None at all is a
+   * page only visited, to put something back. */
+  pieces?: Record<string, Piece>;
   wide?: number;
   high?: number;
-  /** Names for what the page has no name for: {"note": "li p"} makes "note 1", "note 2"... */
-  labels?: Record<string, string>;
-  before?: ({ click: string } | { until: string } | { wait: number })[];
+  /** `press` is a click only where the selector finds something: a switch not yet on. */
+  before?: ({ click: string } | { press: string } | { until: string } | { wait: number })[];
   /** Recordings that change what the app has saved take turns, lowest first; the rest of a turn
    * (none is turn 0) run together. */
   turn?: number;
@@ -24,7 +33,7 @@ export type Wanted = {
 type Taken = Omit<Recording, "from" | "taken" | "how"> & { fonts: { css: string; src: string }[] };
 
 /** Runs in the page. Self-contained: it is sent there as text. */
-function record(css: string, labels: Record<string, string>): Taken {
+function record(css: string, labels: Record<string, Label>): Taken {
   const root = document.querySelector(css);
   if (!root) throw new Error(`Nothing on the page matches ${css}`);
   const frame = root.getBoundingClientRect();
@@ -94,7 +103,15 @@ function record(css: string, labels: Record<string, string>): Taken {
       return el.getAttribute("aria-label") ?? words(el);
     return null;
   };
-  const walk = (el: globalThis.Element, parent?: CSSStyleDeclaration): Element | null => {
+  const cssOf = (label: string) => {
+    const said = labels[label];
+    return typeof said === "string" ? said : said.css;
+  };
+  const walk = (
+    el: globalThis.Element,
+    parent?: CSSStyleDeclaration,
+    held?: string,
+  ): Element | null => {
     const style = getComputedStyle(el);
     if (style.display === "none") return null;
     const kind = el.tagName.toLowerCase();
@@ -106,9 +123,13 @@ function record(css: string, labels: Record<string, string>): Taken {
       style: styleOf(style, tag, parent),
       children: [],
     };
-    const label = Object.keys(labels).find((one) => el.matches(labels[one]));
+    const label = Object.keys(labels).find((one) => el.matches(cssOf(one)));
     const nth = label ? Object.values(parts).filter((part) => part.label === label).length : 0;
-    const name = label ? `${label} ${nth + 1}` : nameFor(el);
+    const said = label ? labels[label] : undefined;
+    const named = said && typeof said !== "string" ? el.querySelector(said.key) : undefined;
+    // What a keyed thing holds goes by the thing's name too: the score of that row.
+    const key = named ? words(named) : held;
+    const name = label ? (key ? `${label}: ${key}` : `${label} ${nth + 1}`) : nameFor(el);
     if (name && box.width) {
       let id = name;
       for (let i = 2; parts[id]; i++) id = `${name} (${i})`;
@@ -120,6 +141,7 @@ function record(css: string, labels: Record<string, string>): Taken {
         h: box.height,
         says: words(el),
         ...(label ? { label, nth } : {}),
+        ...(label && key ? { key, own: Boolean(named) } : {}),
         kind: el.matches("a")
           ? "link"
           : el.matches("[role=option], [role=menuitem]")
@@ -158,7 +180,7 @@ function record(css: string, labels: Record<string, string>): Taken {
         else if (text && !text.includes("\n")) node.children.push(" ");
       }
       if (child instanceof globalThis.Element) {
-        const drawn = walk(child, style);
+        const drawn = walk(child, style, key);
         if (drawn) node.children.push(drawn);
       }
     }
@@ -221,27 +243,40 @@ async function keep(project: Project, url: string) {
   return `/files/${name}`;
 }
 
-async function take(project: Project, tab: Tab, name: string, wanted: Wanted, origin: string) {
+const found = (css: string) =>
+  `document.readyState === "complete" && Boolean(document.querySelector(${JSON.stringify(css)}))`;
+
+async function visit(tab: Tab, wanted: Wanted, origin: string) {
   await tab.open(new URL(wanted.from, origin).toString());
-  const found = (css: string) =>
-    `document.readyState === "complete" && Boolean(document.querySelector(${JSON.stringify(css)}))`;
   for (const step of wanted.before ?? []) {
     if ("wait" in step) await Bun.sleep(step.wait * 1000);
-    else {
+    else if ("press" in step) {
+      if (await tab.run<boolean>(found(step.press))) await tab.click(step.press);
+    } else {
       const css = "click" in step ? step.click : step.until;
       await tab.until(found(css), css, 30);
       if ("click" in step) await tab.click(css);
     }
   }
-  await tab.until(found(wanted.css), wanted.css, 30);
+}
+
+async function take(project: Project, tab: Tab, name: string, wanted: Wanted, piece: Piece) {
+  await tab.until(found(piece.css), piece.css, 30);
+  await tab.away();
+  const restyle = JSON.stringify(piece.restyle ?? "");
+  await tab.run(
+    `(() => { document.getElementById("vean-restyle")?.remove(); const s = document.createElement("style"); s.id = "vean-restyle"; s.textContent = ${restyle}; document.head.append(s); })()`,
+  );
   // Pictures below the fold load lazily; everything is asked for, then waited for.
   await tab.run(
     `(async () => { for (const i of document.images) i.loading = "eager"; await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); })()`,
   );
-  await Bun.sleep(700);
-  const labels = wanted.labels ?? {};
+  await Bun.sleep(500);
+  // An app can draw the thing over again while all that settles.
+  await tab.until(found(piece.css), piece.css, 30);
+  const labels = piece.labels ?? {};
   const { fonts, ...taken } = await tab.run<Taken>(
-    `(${record.toString()})(${JSON.stringify(wanted.css)}, ${JSON.stringify(labels)})`,
+    `(${record.toString()})(${JSON.stringify(piece.css)}, ${JSON.stringify(labels)})`,
   );
   const pictures: Element[] = [];
   const collect = (node: Element | string) => {
@@ -261,7 +296,7 @@ async function take(project: Project, tab: Tab, name: string, wanted: Wanted, or
   const recording: Recording = {
     from: wanted.from,
     taken: new Date().toISOString(),
-    how: { css: wanted.css, wide: wanted.wide ?? 1240, labels },
+    how: { css: piece.css, wide: wanted.wide ?? 1240, labels, restyle: piece.restyle },
     ...taken,
   };
   await writeFile(project.path("captures", `${name}.json`), `${JSON.stringify(recording)}\n`);
@@ -289,14 +324,21 @@ export async function capture(project: Project, names: string[], start: string) 
         30,
       );
       await Bun.sleep(1500);
-      return take(project, tab, name, wanted, await tab.run<string>("location.origin"));
+      await visit(tab, wanted, await tab.run<string>("location.origin"));
+      const pieces = wanted.pieces ?? { [name]: wanted as Piece };
+      const kept: Awaited<ReturnType<typeof take>>[] = [];
+      for (const [id, piece] of Object.entries(pieces))
+        kept.push(await take(project, tab, id, wanted, piece));
+      return kept;
     });
   };
   const turns = [...new Set(chosen.map((name) => all[name]?.turn ?? 0))].sort((a, b) => a - b);
-  const taken: Awaited<ReturnType<typeof one>>[] = [];
+  const taken: Awaited<ReturnType<typeof take>>[] = [];
   for (const turn of turns)
     taken.push(
-      ...(await Promise.all(chosen.filter((name) => (all[name]?.turn ?? 0) === turn).map(one))),
+      ...(
+        await Promise.all(chosen.filter((name) => (all[name]?.turn ?? 0) === turn).map(one))
+      ).flat(),
     );
   const known = project.path("files", "fonts.css");
   const had = existsSync(known) ? (await readFile(known, "utf8")).split("\n\n") : [];

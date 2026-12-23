@@ -39,6 +39,8 @@ export type Tab = {
   picture: () => Promise<Buffer>;
   /** A real press of the mouse in the middle of the first thing a selector finds. */
   click: (css: string) => Promise<void>;
+  /** Takes the mouse off the page, so nothing on it is drawn as pointed at. */
+  away: () => Promise<void>;
 };
 export type Size = { w: number; h: number };
 
@@ -114,6 +116,9 @@ export async function withChrome<T>(size: Size, work: (tab: () => Promise<Tab>) 
             await Bun.sleep(100);
           }
           throw new Error(`Waited ${seconds}s for ${what}.`);
+        },
+        away: async () => {
+          await ask("Input.dispatchMouseEvent", { type: "mouseMoved", x: -10, y: -10 });
         },
         click: async (css) => {
           const at = await run<{ x: number; y: number } | null>(

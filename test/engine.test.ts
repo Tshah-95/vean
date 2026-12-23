@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
+import { become } from "../src/become";
 import { check } from "../src/check";
 import { explain, place, shift, stretch } from "../src/edit";
 import { lookAt, propsAt, solveWith } from "../src/looks";
 import { Project } from "../src/project";
+import type { Recording } from "../src/recording";
 import type { Shot } from "../src/shot";
 import { readWhen, solve, writeWhen } from "../src/time";
 
@@ -96,14 +98,109 @@ test("the check says what a viewer would trip on", () => {
   ]);
 });
 
-test("a thing can become one recording and then another", () => {
-  const twice = structuredClone(shot);
-  const swap = (capture: string, start: string) =>
-    ({ name: capture, object: "orders", does: "swap", capture, start, lasts: 0.2 }) as const;
-  twice.moves.one = swap("sent", "1s");
-  twice.moves.two = swap("done", "3s");
-  const at = (t: number) => lookAt(twice, solveWith(twice, material), material, t).orders.swap;
-  expect(at(0.5)).toBeUndefined();
-  expect(at(2)).toEqual({ from: undefined, capture: "sent", p: 1 });
-  expect(at(4)).toEqual({ from: "sent", capture: "done", p: 1 });
+/** A list of named rows, one under another. */
+const list = (...names: string[]): Recording => ({
+  ...material.recordings.orders,
+  size: { w: 100, h: 20 * names.length },
+  parts: Object.fromEntries(
+    names.map((key, i) => [
+      `row: ${key}`,
+      {
+        x: 0,
+        y: 20 * i,
+        w: 100,
+        h: 20,
+        says: key,
+        kind: "text",
+        label: "row",
+        nth: i,
+        key,
+        own: true,
+      },
+    ]),
+  ),
+});
+const lists = {
+  recordings: {
+    before: list("mug", "lamp", "book"),
+    after: list("book", "mug"),
+    last: list("lamp", "book", "mug", "pen"),
+  },
+};
+const ranked: Shot = {
+  ...shot,
+  ends: "4s",
+  objects: {
+    table: {
+      is: "app",
+      capture: "before",
+      anchor: "top",
+      at: { x: 50, y: 0 },
+      parts: { mug: { label: "row", key: "mug" } },
+    },
+    pointer: { is: "pointer", at: { x: 0, y: 0 } },
+  },
+  moves: {
+    one: { name: "One", object: "table", does: "become", capture: "after", start: "1s", lasts: 1 },
+    two: { name: "Two", object: "table", does: "become", capture: "last", start: "3s", lasts: 0.5 },
+  },
+};
+
+test("what is in both states travels, what is not arrives or leaves", () => {
+  const { before, after, last } = lists.recordings;
+  const { leaving, entering } = become(before, after, 0.5);
+  const of = (from: Recording, name: string) => from.parts[`row: ${name}`];
+  // Half way, both layers have the book in the same place.
+  expect(of(before, "book").y + (leaving.get(of(before, "book"))?.dy ?? 0)).toBe(20);
+  expect(of(after, "book").y + (entering.get(of(after, "book"))?.dy ?? 0)).toBe(20);
+  expect(leaving.get(of(before, "lamp"))?.opacity).toBe(0);
+  expect(become(after, last, 0.5).entering.get(of(last, "pen"))?.opacity).toBe(0);
+});
+
+test("a thing becomes one state after another, and is as tall as the state it is in", () => {
+  const now = solveWith(ranked, lists);
+  const at = (t: number) => lookAt(ranked, now, lists, t).table;
+  expect(at(0.5).become).toBeUndefined();
+  expect(at(2.5).become).toEqual({ from: undefined, to: "after", p: 1 });
+  expect(at(3.9).become).toEqual({ from: "after", to: "last", p: 1 });
+  expect([at(0.5), at(2.5), at(3.9)].map((look) => look.rect.h)).toEqual([60, 40, 80]);
+  expect(at(3.9).rect.y).toBe(0);
+});
+
+test("the pointer finds a row by name wherever the ranking has put it", () => {
+  const follows = structuredClone(ranked);
+  follows.moves.reach = {
+    name: "Reach",
+    object: "pointer",
+    does: "travel",
+    to: "table.mug",
+    start: "2s",
+    lasts: 0.5,
+  };
+  const looks = lookAt(follows, solveWith(follows, lists), lists, 2.6);
+  expect(looks.pointer.rect.y).toBeCloseTo(30);
+});
+
+test("a thing can go and come back", () => {
+  const back = structuredClone(ranked);
+  const move = (does: "appear" | "leave", start: string) => ({
+    name: does,
+    object: "table",
+    does,
+    start,
+    by: 10,
+  });
+  back.moves = { in: move("appear", "0s"), out: move("leave", "1s"), again: move("appear", "2s") };
+  const at = (t: number) => lookAt(back, solveWith(back, lists), lists, t).table;
+  expect([0, 0.9, 1.9, 3].map((t) => at(t).opacity)).toEqual([0, 1, 0, 1]);
+  expect(at(3).rect.y).toBeCloseTo(0);
+});
+
+test("a move with no length takes the usual one, at the film's pace", () => {
+  const calm: Shot = {
+    ...ranked,
+    pace: 2,
+    moves: { in: { name: "In", object: "table", does: "appear", start: "1s" } },
+  };
+  expect(solveWith(calm, lists).spans.in.end).toBeCloseTo(1.8);
 });

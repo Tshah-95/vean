@@ -6,7 +6,14 @@ export type Point = { x: number; y: number };
 export type Size = { w: number; h: number };
 export type Rect = Point & Size;
 /** Which parts of a recording a name stands for: the smallest that say something, or a label. */
-export type Pick = { says?: string; kind?: string; label?: string; name?: string };
+export type Pick = {
+  says?: string;
+  kind?: string;
+  label?: string;
+  name?: string;
+  /** Words in the name a keyed part goes by; several pick several. */
+  key?: string | string[];
+};
 
 export type Thing = {
   is: "text" | "app" | "footage" | "remotion" | "pointer" | "box";
@@ -15,6 +22,8 @@ export type Thing = {
   /** Left out for a recording, which has its own. */
   size?: Size;
   scale?: number;
+  /** What `at` is: its center, or the middle of its top edge, for something that changes height. */
+  anchor?: "center" | "top";
   /** Rides a part of another object ("calendar.day"), camera and all. */
   pinned?: string;
   /** CSS laid on the object itself. */
@@ -47,7 +56,7 @@ export type Verb =
   | "unfold"
   | "show"
   | "quiet"
-  | "swap"
+  | "become"
   | "dim"
   | "travel"
   | "press"
@@ -60,7 +69,8 @@ export type Move = {
   name: string;
   object: string;
   does: Verb;
-  /** Two of start, end and lasts; or `rides`, for a move that is part of another. */
+  /** Two of start, end and lasts, or one edge for the usual length; or `rides`, for a move that is
+   * part of another. */
   start?: When;
   end?: When;
   lasts?: number;
@@ -79,7 +89,7 @@ export type Move = {
   /** go: where it ends up. */
   at?: Point;
   scale?: number;
-  /** swap: the recording it becomes. */
+  /** become: the recording it turns into. */
   capture?: string;
   /** play: seconds of a clip, or frames of a composition; which seconds are heard; words said. */
   cut?: [number, number];
@@ -95,6 +105,8 @@ export type Shot = {
   size: Size;
   fps: number;
   background: string;
+  /** How long the usual lengths are: 1 as they come, 0.8 brisker, 1.3 calmer. */
+  pace?: number;
   ends: When;
   objects: Record<string, Thing>;
   moves: Record<string, Move>;

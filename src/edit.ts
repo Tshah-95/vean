@@ -2,7 +2,7 @@
 // its own because of it.
 import { type Sources, solveWith } from "./looks";
 import type { Point, Shot } from "./shot";
-import { readWhen, round, sayWhen, seconds, writeWhen } from "./time";
+import { lastsOf, readWhen, round, sayWhen, seconds, writeWhen } from "./time";
 
 /** Starts a move sooner or later against what it waits on. */
 export function shift(shot: Shot, id: string, by: number): Shot {
@@ -19,7 +19,8 @@ export function shift(shot: Shot, id: string, by: number): Shot {
 /** Makes a move take this many seconds. */
 export function stretch(shot: Shot, id: string, long: number): Shot {
   const next = structuredClone(shot);
-  if (next.moves[id].lasts !== undefined) next.moves[id].lasts = round(Math.max(0.05, long));
+  const move = next.moves[id];
+  if (!move.rides && !(move.start && move.end)) move.lasts = round(Math.max(0.05, long));
   return next;
 }
 /** Puts an object somewhere else; whatever aims at it still does. */
@@ -73,9 +74,10 @@ export function explain(before: Shot, after: Shot, sources: Sources) {
     for (const key of Object.keys({ ...old, ...move }) as (keyof typeof move)[]) {
       if (same(old[key], move[key])) continue;
       const now = move[key];
-      if (key === "lasts" && old.lasts !== undefined && move.lasts !== undefined)
+      const was = lastsOf(before, old);
+      if (key === "lasts" && move.lasts !== undefined)
         said.push(
-          `“${move.name}” now takes ${seconds(move.lasts)}, was ${seconds(old.lasts)} (${move.lasts > old.lasts ? "slower" : "faster"}).`,
+          `“${move.name}” now takes ${seconds(move.lasts)}, was ${seconds(was)} (${move.lasts > was ? "slower" : "faster"}).`,
         );
       else if ((key === "start" || key === "end") && typeof now === "string")
         said.push(
