@@ -74,16 +74,29 @@ export function Piece({
     drawing.set(name, opened.current);
   }, [name, props]);
 
+  // One frame at a time, always on to the newest: a piece slower than the clock skips frames
+  // rather than falling behind. The exporter waits for each, so there every frame is drawn.
+  const wanted = useRef(frame);
+  const busy = useRef<Promise<void> | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new props start the piece over
   useLayoutEffect(() => {
-    if (!shown) return;
+    wanted.current = frame;
+    if (!shown || busy.current) return;
     const draw = async () => {
       await until(() => Boolean(opened.current), name);
-      const inside = (await opened.current) as RemotionWindow;
-      inside.remotion_setFrame(frame, name, 1);
-      await until(() => inside.remotion_renderReady === true, `${name} at frame ${frame}`);
-      await inside.document.fonts.ready;
+      let drawn = Number.NaN;
+      while (drawn !== wanted.current) {
+        const inside = (await opened.current) as RemotionWindow;
+        drawn = wanted.current;
+        inside.remotion_setFrame(drawn, name, 1);
+        await until(() => inside.remotion_renderReady === true, `${name} at frame ${drawn}`);
+        await inside.document.fonts.ready;
+      }
     };
-    drawing.set(name, draw());
+    busy.current = draw().finally(() => {
+      busy.current = null;
+    });
+    drawing.set(name, busy.current);
   }, [frame, shown, name, props]);
 
   return (
