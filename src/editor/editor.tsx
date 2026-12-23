@@ -1,15 +1,23 @@
 // The shot, playing, with handles on the same document an AI edits. Drag a picked object to move
-// it, a bar to change how long it waits, a bar's edge to change how long it takes.
+// it, a bar to change how long it waits, a bar's edge to change how long it takes, a scene's edge to
+// change how long it holds.
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { check } from "../check";
 import { type Material, Stage } from "../draw/stage";
-import { place, shift, stretch } from "../edit";
+import { hold, place, restOf, shift, stretch } from "../edit";
 import { lookAt, solveWith, sounds } from "../looks";
 import type { Saved } from "../project";
+import { holdOf } from "../scenes";
 import type { Shot } from "../shot";
 import { lastsOf, sayWhen, seconds } from "../time";
 
-type Drag = { id: string; how: "wait" | "long" | "place"; x: number; y: number; from: Shot };
+type Drag = {
+  id: string;
+  how: "wait" | "long" | "place" | "hold";
+  x: number;
+  y: number;
+  from: Shot;
+};
 
 async function send(body: unknown): Promise<Saved> {
   const response = await fetch("/api/shot", { method: "POST", body: JSON.stringify(body) });
@@ -23,7 +31,6 @@ export function Editor({ first, material }: { first: Saved; material: Material }
   const [shot, setShot] = useState(first.shot);
   const [t, setT] = useState(0);
   const [on, setOn] = useState(false);
-  const [picked, setPicked] = useState(Object.keys(first.shot.moves)[0]);
   const [problem, setProblem] = useState("");
   const [scale, setScale] = useState(0.35);
   const view = useRef<HTMLDivElement>(null);
@@ -34,6 +41,7 @@ export function Editor({ first, material }: { first: Saved; material: Material }
   live.current = shot;
 
   const solved = useMemo(() => solveWith(shot, material), [shot, material]);
+  const [asked, setPicked] = useState("");
   const findings = useMemo(() => check(shot, solved, material), [shot, solved, material]);
   const take = (next: Saved) => {
     setSaved(next);
@@ -107,7 +115,7 @@ export function Editor({ first, material }: { first: Saved; material: Material }
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { id, how, x: event.clientX, y: event.clientY, from: shot };
     if (how === "place") setOn(false);
-    else setPicked(id);
+    else if (how !== "hold") setPicked(id);
   };
   const pull = (event: PointerEvent) => {
     const held = drag.current;
@@ -115,16 +123,22 @@ export function Editor({ first, material }: { first: Saved; material: Material }
     const dx = event.clientX - held.x;
     const dy = event.clientY - held.y;
     if (held.how === "place") {
-      const { at } = held.from.objects[held.id];
-      return setShot(place(held.from, held.id, { x: at.x + dx / scale, y: at.y + dy / scale }));
+      const at = restOf(held.from, held.id, scene);
+      const to = { x: at.x + dx / scale, y: at.y + dy / scale };
+      return setShot(place(held.from, held.id, to, scene));
     }
     const wide = lane.current?.clientWidth ?? 1;
-    const by = Math.round((dx / wide) * solveWith(held.from, material).ends * 30) / 30;
-    const move = held.from.moves[held.id];
+    const was = solveWith(held.from, material);
+    const by = Math.round((dx / wide) * was.ends * 30) / 30;
+    if (held.how === "hold")
+      return setShot(hold(held.from, held.id, holdOf(held.from, held.id) + by));
+    const move = was.moves[held.id];
     // A move held by its end grows from its start, so its handle is on the left.
     const long = lastsOf(held.from, move) + (move.start === undefined ? -by : by);
     setShot(
-      held.how === "wait" ? shift(held.from, held.id, by) : stretch(held.from, held.id, long),
+      held.how === "wait"
+        ? shift(held.from, was.moves, held.id, by)
+        : stretch(held.from, was.moves, held.id, long),
     );
   };
   const drop = () => {
@@ -141,7 +155,16 @@ export function Editor({ first, material }: { first: Saved; material: Material }
     setT(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * solved.ends);
   };
 
-  const chosen = shot.moves[picked];
+  // In a film of scenes, the moves shown are the ones of the scene on screen.
+  const scene = Object.keys(solved.scenes).findLast((name) => t >= solved.scenes[name].start);
+  const within = scene && solved.scenes[scene];
+  const rows = Object.entries(solved.moves).filter(([id]) => {
+    const { start, end } = solved.spans[id];
+    if (!within) return true;
+    return start >= within.start - 0.02 && start < within.end - 0.02 && end - start > 0.02;
+  });
+  const picked = rows.some(([id]) => id === asked) ? asked : rows[0]?.[0];
+  const chosen = solved.moves[picked];
   const object = chosen && shot.objects[chosen.object];
   const look = chosen && lookAt(shot, solved, material, t)[chosen.object];
   const movable =
@@ -206,7 +229,40 @@ export function Editor({ first, material }: { first: Saved; material: Material }
             <div ref={lane} className="head">
               <i style={{ left: left(t) }} />
             </div>
-            {Object.entries(shot.moves).map(([id, move]) => {
+            {scene ? (
+              <div className="row">
+                <span className="label">Scenes</span>
+                <span className="lane">
+                  {Object.entries(solved.scenes).map(([name, { start, end }]) => (
+                    <span key={name}>
+                      <button
+                        type="button"
+                        className={name === scene ? "scene on" : "scene"}
+                        title={name}
+                        style={{ left: left(start), width: `calc(${left(end)} - ${left(start)})` }}
+                        onPointerDown={(event) => {
+                          event.stopPropagation();
+                          setOn(false);
+                          // As it settles to, which is what its name stands for.
+                          setT(end - 0.05);
+                        }}
+                      >
+                        {name}
+                      </button>
+                      {shot.scenes?.[name].ends ? null : (
+                        <span
+                          className="edge"
+                          style={{ left: `calc(${left(end)} - 8px)` }}
+                          onPointerDown={(event) => grab(event, name, "hold")}
+                          {...handles}
+                        />
+                      )}
+                    </span>
+                  ))}
+                </span>
+              </div>
+            ) : null}
+            {rows.map(([id, move]) => {
               const { start, end } = solved.spans[id];
               const fromEnd = move.start === undefined;
               return (
@@ -246,10 +302,10 @@ export function Editor({ first, material }: { first: Saved; material: Material }
             <p className="about">
               <b>{chosen.name}.</b>{" "}
               {chosen.rides
-                ? `Part of “${shot.moves[chosen.rides].name}”, start to end.`
+                ? `Part of “${solved.moves[chosen.rides].name}”, start to end.`
                 : `${[
-                    chosen.start && sayWhen(shot, chosen.start),
-                    chosen.end && sayWhen(shot, chosen.end, "Ends"),
+                    chosen.start && sayWhen(solved.moves, chosen.start),
+                    chosen.end && sayWhen(solved.moves, chosen.end, "Ends"),
                     !(chosen.start && chosen.end) &&
                       `Takes ${seconds(lastsOf(shot, chosen))}${chosen.every ? ` each, ${seconds(chosen.every)} apart` : ""}`,
                   ]

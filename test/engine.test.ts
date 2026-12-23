@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { become } from "../src/become";
 import { check } from "../src/check";
-import { explain, place, shift, stretch } from "../src/edit";
+import { explain, hold, place, shift, stretch } from "../src/edit";
 import { lookAt, propsAt, solveWith } from "../src/looks";
 import { Project } from "../src/project";
 import type { Recording } from "../src/recording";
@@ -20,7 +20,7 @@ test("a time reads back as it was written", () => {
 });
 
 test("slowing one move carries everything that waits on it, and nothing before it", () => {
-  const { said, followed } = explain(shot, stretch(shot, "rows", 1), material);
+  const { said, followed } = explain(shot, stretch(shot, solved.moves, "rows", 1), material);
   expect(said).toEqual(["“Orders in turn” now takes 1s, was 0.4s (slower)."]);
   expect(followed).toEqual(["Pointer arrives", "Press send"]);
 });
@@ -91,7 +91,7 @@ test("a composition is told its own frame for a moment on the timeline", () => {
 
 test("the check says what a viewer would trip on", () => {
   expect(check(shot, solved, material)).toEqual([]);
-  const early = shift(shot, "send", -0.5);
+  const early = shift(shot, solved.moves, "send", -0.5);
   const found = check(early, solveWith(early, material), material);
   expect(found.map((one) => one.say)).toEqual([
     "“Press send” presses while the pointer is still moving.",
@@ -203,4 +203,146 @@ test("a move with no length takes the usual one, at the film's pace", () => {
     moves: { in: { name: "In", object: "table", does: "appear", start: "1s" } },
   };
   expect(solveWith(calm, lists).spans.in.end).toBeCloseTo(1.8);
+});
+
+/** The ranking told as scenes: words, the ranking, a press that changes it, words, the ranking. */
+const told: Shot = {
+  ...ranked,
+  ends: undefined,
+  objects: {
+    ...ranked.objects,
+    ask: { is: "text", says: "Which mug?", at: { x: 50, y: 50 }, size: { w: 100, h: 20 } },
+  },
+  scenes: {
+    ask: { on: { ask: {} }, holds: 1 },
+    first: { on: { table: { shows: "mug" } }, holds: 1 },
+    pressed: { press: "table.mug", on: { table: { capture: "after", only: "mug" } }, holds: 1 },
+    wait: { on: { ask: {} }, holds: 1 },
+    last: { on: { table: { capture: "last", at: { x: 50, y: 40 } } }, holds: 1 },
+  },
+  moves: {},
+};
+const toldNow = solveWith(told, lists);
+const during = (t: number) => lookAt(told, toldNow, lists, t);
+
+test("a scene shows what it lists and nothing else, from the first frame", () => {
+  const on = (t: number) =>
+    Object.entries(during(t)).flatMap(([id, look]) => (look.opacity > 0.01 ? [id] : []));
+  expect(on(0)).toEqual(["ask"]);
+  const settled = Object.values(toldNow.scenes).map(({ end }) => on(end - 0.4));
+  expect(settled).toEqual([["ask"], ["table"], ["table"], ["ask"], ["table"]]);
+  expect(toldNow.ends).toBe(toldNow.scenes.last.end);
+});
+
+test("a pressed thing answers under a pointer that can be seen, then the pointer goes", () => {
+  const press = toldNow.spans["pressed-pointer-press"];
+  expect(during(press.start).pointer.opacity).toBe(1);
+  expect(during(press.start).table.become).toBeUndefined();
+  expect(during(press.end + 0.3).table.become?.to).toBe("after");
+  expect(during(toldNow.scenes.wait.end - 0.1).pointer.opacity).toBe(0);
+});
+
+test("what changed while it was away is changed when it comes back", () => {
+  const { table } = during(toldNow.scenes.last.end - 0.1);
+  expect(table.become).toEqual({ from: "after", to: "last", p: 1 });
+  expect(table.rect.y).toBeCloseTo(40);
+  // Looked at in one scene only.
+  expect(table.quiet?.now.to).toBe(1);
+  const back = toldNow.spans["last-table-in"].start;
+  expect(toldNow.spans["last-table-turn"].end).toBeLessThanOrEqual(back);
+  expect(check(told, toldNow, lists).filter(({ say }) => say.includes("table turns"))).toEqual([]);
+});
+
+test("words stay long enough to read, and longer words longer", () => {
+  const words = (says: string) => {
+    const one = structuredClone(told);
+    one.scenes = { ask: { on: { ask: {} } } };
+    one.objects.ask.says = says;
+    return solveWith(one, lists).ends;
+  };
+  expect(words("Which?")).toBeCloseTo(1.1);
+  expect(words("one two three four five six seven eight nine ten")).toBeCloseTo(1.82);
+});
+
+test("a scene's own move can be changed by name, and holding longer carries the rest", () => {
+  const slow = stretch(told, toldNow.moves, "last-table-in", 2);
+  expect(slow.moves).toEqual({ "last-table-in": { lasts: 2 } });
+  expect(solveWith(slow, lists).ends).toBeCloseTo(toldNow.ends + 1.6);
+  const { said, followed } = explain(told, hold(told, "ask", 2), lists);
+  expect(said).toEqual(["“ask” now holds 2s, was 1s."]);
+  expect(followed).toEqual(
+    ["first", "pressed", "wait", "last"].map((name) => `the scene “${name}”`),
+  );
+  expect(explain(told, { ...told, pace: 0.8 }, lists).said).toEqual([
+    "The film's pace is now 0.8, was 1.",
+  ]);
+  const stray = { ...told, moves: { "gone-table-in": { lasts: 2 } } };
+  expect(() => solveWith(stray, lists)).toThrow("changes a move that no scene makes");
+});
+
+test("dragging a thing changes the scene that put it there", () => {
+  const dragged = place(told, "table", { x: 60, y: 45 }, "last");
+  expect(dragged.scenes?.last.on.table).toEqual({ capture: "last", at: { x: 60, y: 45 } });
+  expect(place(told, "table", { x: 60, y: 45 }, "first").objects.table.at).toEqual({
+    x: 60,
+    y: 45,
+  });
+});
+
+test("the check finds a press by a pointer nobody can see", () => {
+  const move = (does: "leave" | "travel" | "press", start: string) => ({
+    name: does,
+    object: "pointer",
+    does,
+    start,
+    ...(does === "leave" ? {} : { to: "table.mug" }),
+  });
+  const unseen: Shot = {
+    ...ranked,
+    moves: {
+      one: move("travel", "0s"),
+      out: move("leave", "one.end"),
+      two: move("travel", "out.end"),
+      press: move("press", "two.end + 0.1s"),
+    },
+  };
+  const found = check(unseen, solveWith(unseen, lists), lists).map(({ say }) => say);
+  expect(found.some((say) => say.includes("nobody can see"))).toBe(true);
+});
+
+test("the scenes in the reference work as written", async () => {
+  const text = await Bun.file(`${import.meta.dir}/../REFERENCE.md`).text();
+  const block = text.slice(text.indexOf('"scenes": {\n  "ask"')).split("```")[0];
+  const from = (...names: string[]) => ({ ...lists.recordings.before, ...list(...names) });
+  const states = {
+    recordings: {
+      table: from("oslo", "kyoto"),
+      "by-rent": from("kyoto", "oslo"),
+      wants: from("rent"),
+      "wants-rent": from("rent"),
+    },
+  };
+  const app = (capture: string, part: string, key?: string) => ({
+    is: "app" as const,
+    capture,
+    at: { x: 540, y: 500 },
+    parts: { rows: { label: "row" }, [part]: { label: "row", key } },
+  });
+  const film: Shot = {
+    ...told,
+    ...JSON.parse(`{${block}}`),
+    objects: {
+      question: { is: "text", says: "Where?", at: { x: 540, y: 200 }, size: { w: 500, h: 100 } },
+      table: app("table", "oslo", "oslo"),
+      wants: app("wants", "rent", "rent"),
+      pointer: { is: "pointer", at: { x: 900, y: 900 } },
+    },
+    moves: { "rent-table-turn": { lasts: 1.6 } },
+  };
+  const now = solveWith(film, states);
+  const { start, end } = now.spans["rent-table-turn"];
+  expect(end - start).toBeCloseTo(1.6);
+  const looks = lookAt(film, now, states, now.ends);
+  expect([looks.question.opacity, looks.table.opacity, looks.wants.opacity]).toEqual([1, 1, 0]);
+  expect(looks.table.rect.y + looks.table.rect.h / 2).toBeCloseTo(900);
 });

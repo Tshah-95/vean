@@ -6,6 +6,7 @@ films, recordings and footage of real products or people stay in their own proje
 | Path | Holds |
 | --- | --- |
 | `src/shot.ts`, `time.ts` | The document, and relationships turned into seconds |
+| `src/scenes.ts` | What is on screen in each moment, worked out into ordinary moves |
 | `src/looks.ts` | Where everything is at a moment. Pure: preview, export and `vean at` all ask it |
 | `src/edit.ts`, `check.ts` | Edits and what they meant in words; what a viewer would trip on |
 | `src/draw/` | One moment drawn: recordings, footage, Remotion pieces, text, pointer |

@@ -16,9 +16,9 @@ export type Saved = { shot: Shot; version: string; changes: Omit<Change, "before
 
 const versionOf = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 12);
 
-/** One object or move to a line, so an edit reads as one line in a diff. */
+/** One object, scene or move to a line, so an edit reads as one line in a diff. */
 export function print(shot: Shot) {
-  const { objects, moves, ...rest } = shot;
+  const { objects, scenes, moves, ...rest } = shot;
   const lines = (group: object) =>
     Object.entries(group)
       .map(([id, value]) => `    ${JSON.stringify(id)}: ${JSON.stringify(value)}`)
@@ -26,8 +26,14 @@ export function print(shot: Shot) {
   const head = Object.entries(rest).map(
     ([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`,
   );
-  return `{\n${head.join("\n")}\n  "objects": {\n${lines(objects)}\n  },\n  "moves": {\n${lines(moves)}\n  }\n}\n`;
+  const groups = Object.entries({ objects, scenes, moves })
+    .filter(([, group]) => group && Object.keys(group).length)
+    .map(([name, group]) => `  "${name}": {\n${lines(group as object)}\n  }`);
+  return `{\n${head.join("\n")}\n${groups.join(",\n")}\n}\n`;
 }
+
+/** A film told in scenes may have no moves of its own. */
+const parse = (text: string): Shot => ({ moves: {}, ...JSON.parse(text) });
 
 export class Project {
   constructor(readonly folder: string) {}
@@ -63,7 +69,7 @@ export class Project {
       throw new Error(`There is no shot.json in ${this.folder}.`);
     const text = await readFile(this.path("shot.json"), "utf8");
     const changes = (await this.log()).map(({ before: _, ...change }) => change).reverse();
-    const shot: Shot = JSON.parse(text);
+    const shot = parse(text);
     for (const [id, thing] of Object.entries(shot.objects)) {
       // A composition fills the frame, so it need not say where it is.
       if (thing.is === "remotion") {
@@ -79,7 +85,7 @@ export class Project {
     const text = await readFile(this.path("shot.json"), "utf8");
     if (version && version !== versionOf(text))
       throw new Error("The shot changed since you opened it.");
-    const before: Shot = JSON.parse(text);
+    const before = parse(text);
     // Explaining solves both versions, so an edit that makes no sense is refused here.
     const words = explain(before, next, await this.material());
     if (words.said.length) {

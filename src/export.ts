@@ -80,8 +80,21 @@ async function feed(
 }
 
 /** Some moments side by side in one picture, for an AI (or a person) to look at. */
-export async function look(project: Project, out: string, times: number[], wide = 540) {
+export async function look(project: Project, out: string, asked: string[], wide = 540) {
   const { shot } = await project.load();
+  const sources = await project.material();
+  const { scenes, ends } = solveWith(shot, sources);
+  // A scene is pictured as it settles to, just before the next one begins.
+  const times = asked.length
+    ? asked.map((when) =>
+        scenes[when]
+          ? scenes[when].end - 0.05
+          : Number.isNaN(Number(when))
+            ? solveWith({ ...shot, ends: when }, sources).ends
+            : Number(when),
+      )
+    : Object.values(scenes).map(({ end }) => Math.min(end, ends) - 0.05);
+  if (!times.length) throw new Error("Say which seconds to look at.");
   const tile = `scale=${wide}:-1,tile=${times.length}x1:padding=8:color=white`;
   await feed(ffmpeg(["-i", "-", "-vf", tile, "-frames:v", "1", out]), (each) =>
     draw(project, times, shot.size, 4, each),

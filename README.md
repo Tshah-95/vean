@@ -14,6 +14,21 @@ other:
 Make the button slower and the pointer still arrives as it finishes. Move the panel and the pointer
 still finds Save.
 
+Most of a film is simpler than that. You say what is on screen in each moment, and the comings and
+goings between them follow:
+
+```json
+"scenes": {
+  "ask":    { "on": { "question": {} } },
+  "cities": { "on": { "table": { "shows": "rows" } } },
+  "rent":   { "press": "table.rent", "on": { "table": { "capture": "by-rent", "only": "oslo" } } }
+}
+```
+
+The question leaves, the table arrives row by row, the pointer comes and presses, the rows travel to
+their new order, and every row but Oslo steps back. Those are ordinary moves, so any one of them can
+still be changed by name.
+
 ## Try it
 
 You need [Bun](https://bun.sh), `ffmpeg`, and a headless Chrome (`bunx playwright install chromium-headless-shell`).
@@ -29,7 +44,7 @@ bun src/cli.ts                                   # every command
 
 | | |
 | --- | --- |
-| `shot.json` | The whole film: named objects, and moves that say what happens to them |
+| `shot.json` | The whole film: named objects, the scenes they are in, and moves for anything else |
 | `captures.json`, `captures/` | Parts of a running app, recorded as elements and named parts |
 | `footage/` | Clips: their frames, their sound, and a person cut out of them if you have one |
 | `remotion/` | A bundled Remotion project, used as it is (`remotion bundle --public-path=/remotion/`) |

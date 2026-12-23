@@ -7,7 +7,7 @@
    list of features is not a story; a question, something at stake and an answer is.
 3. Put each line from the first list beside the moment that shows it. Anything with no moment is
    missing. Anything seen once in passing, when the request gave it weight, is as good as missing.
-4. Only then record the states the moments need, and write the moves.
+4. Only then record the states the moments need, and write each moment as a scene.
 
 Do the third step again when you think it is finished, from the exported film and not from memory.
 
@@ -18,14 +18,63 @@ Do the third step again when you think it is finished, from the exported film an
 ```json
 {
   "name": "Hello", "size": { "w": 1080, "h": 1920 }, "fps": 30, "background": "#fff",
-  "ends": "end.end",
   "objects": { "<id>": { "is": "...", "at": { "x": 540, "y": 960 } } },
+  "scenes": { "<id>": { "on": { "<object>": {} } } },
   "moves": { "<id>": { "name": "Card in", "object": "<id>", "does": "...", "start": "0s", "lasts": 0.6 } }
 }
 ```
 
 Later objects are drawn over earlier ones. `at` is an object's center, in the frame's pixels.
-Moves apply in the order they are written. Ids are lower case, with dashes.
+Ids are lower case, with dashes. A film with no scenes needs an `ends`, and its moves apply in the
+order they are written; with scenes, it ends with the last one, and moves apply as they happen.
+
+## Scenes
+
+Start here. A scene lists everything on screen, and VEAN works out what has to come, go or change
+to get there from the one before.
+
+```json
+"scenes": {
+  "ask":    { "on": { "question": {} } },
+  "cities": { "on": { "table": { "shows": "rows", "every": 0.05 }, "wants": {} } },
+  "rent":   { "press": "wants.rent",
+              "on": { "wants": "wants-rent", "table": { "capture": "by-rent", "only": "oslo" } } },
+  "answer": { "on": { "question": {}, "table": { "at": { "x": 540, "y": 900 } } }, "holds": 2 }
+}
+```
+
+| In a scene | |
+| --- | --- |
+| `on` | Every object on screen, but for the pointer. Leave one out and it goes |
+| `press` | The part the pointer presses to bring the scene about. The pointer comes for it and goes after. What was pressed changes at once, and the rest follows |
+| `holds` | Seconds it stays once everything is in place. Left out, long enough to read its new words, and about a second at least, by the film's `pace` |
+| `ends` | A time instead of `holds`, such as the end of a clip: `"talk.end"` |
+
+| About a thing in a scene | |
+| --- | --- |
+| `{}` | As it last was |
+| `"by-rent"` | The recording it is in. The same as `{ "capture": "by-rent" }` |
+| `capture`, `at`, `scale` | Its recording, place and size. It keeps them until a scene says otherwise |
+| `only`, `others` | The part looked at, and how visible the others stay (0.3). For this scene alone |
+| `shows`, `every`, `how` | A part that arrives in turn |
+
+The first scene is already there on the first frame. After that, things that go are gone before new
+ones come; if nothing goes, new ones come while the rest is changing. What changed about a thing
+while it was away is already so when it comes back. A Remotion piece plays from when it arrives.
+
+**Changing what a scene does.** Its moves have names: `vean show` lists them, `<scene>-<object>-`
+and then `in`, `out`, `turn`, `go`, `show`, `only`, `all` or `play`. Say what is different about one
+under `moves`, and the rest of it stays:
+
+```json
+"moves": {
+  "rent-table-turn": { "lasts": 1.6 },
+  "score-card-in": { "does": "open", "from": "table.oslo" }
+}
+```
+
+A scene's name is also a time: `rent.start`, `rent@50%`. Use `moves` for whatever scenes do not say:
+footage playing, a camera pushing in, a pulse.
 
 ## Times
 
@@ -151,4 +200,5 @@ a turn that puts the app back, with `"pieces": {}`.
 - Look in the middle of a change, not only before and after it.
 - `vean check` finds clicks that miss, words that leave too soon, and things left outside the frame.
   It does not see `paint`, so a recording with hidden columns can be reported as too wide.
-- Look at pictures, not only numbers: `vean look <film> out.png 1 2.5 4`.
+- Look at pictures, not only numbers: `vean look <film> out.png` is every scene as it settles, and
+  `vean look <film> out.png 2.5 rent@40%` is what happens in between.

@@ -1,25 +1,26 @@
 // What a viewer would trip on: a click that misses, words gone before they are read, a move too
 // quick to see, a thing left outside the frame.
 import { lookAt, type Sources } from "./looks";
+import { reading } from "./scenes";
 import type { Shot } from "./shot";
 import { type Solved, seconds } from "./time";
 
 export type Finding = { at: number; say: string };
 
-const reading = (text: string) => 0.1 + text.split(/\s+/).length * 0.12;
 const flat = (text: string) => text.replace(/\s+/g, " ");
 
 export function check(shot: Shot, solved: Solved, sources: Sources): Finding[] {
   const found: Finding[] = [];
   const { spans, ends } = solved;
-  for (const [id, move] of Object.entries(shot.moves)) {
+  for (const [id, move] of Object.entries(solved.moves)) {
     const { start, end } = spans[id];
     const thing = shot.objects[move.object];
-    if (move.does !== "press" && end - start < 0.149)
+    const seen = () => lookAt(shot, solved, sources, (start + end) / 2)[move.object].opacity > 0.01;
+    if (move.does !== "press" && end - start < 0.149 && seen())
       found.push({ at: start, say: `“${move.name}” is so quick it reads as a jump.` });
     if (move.does === "press" && move.to) {
       const looks = lookAt(shot, solved, sources, start);
-      const trip = Object.entries(shot.moves)
+      const trip = Object.entries(solved.moves)
         .filter(([, m]) => m.object === move.object && m.does === "travel")
         .findLast(([other]) => spans[other].start < start);
       if (!trip || trip[1].to !== move.to)
@@ -29,13 +30,19 @@ export function check(shot: Shot, solved: Solved, sources: Sources): Finding[] {
         });
       else if (spans[trip[0]].end > start + 0.001)
         found.push({ at: start, say: `“${move.name}” presses while the pointer is still moving.` });
+      if (looks[move.object].opacity < 0.5)
+        found.push({
+          at: start,
+          say: `“${move.name}” is pressed by a pointer nobody can see. After it leaves, it has to appear again.`,
+        });
       if (looks[move.to.split(".")[0]].opacity < 0.5)
         found.push({ at: start, say: `“${move.name}” presses ${move.to} before it can be seen.` });
     }
     if (move.does === "appear" && thing.is === "text" && thing.says) {
-      const gone = Object.entries(shot.moves)
+      const gone = Object.entries(solved.moves)
         .filter(([, m]) => m.object === move.object && m.does === "leave")
-        .map(([other]) => spans[other].start);
+        .map(([other]) => spans[other].start)
+        .filter((at) => at > start);
       const held = Math.min(...gone, ends) - Math.max(0, end);
       const needs = reading(thing.says);
       if (held < needs)
@@ -51,7 +58,7 @@ export function check(shot: Shot, solved: Solved, sources: Sources): Finding[] {
   const seen = new Set<string>();
   for (let t = 0; t < ends; t += 0.5)
     for (const [id, { rect, opacity }] of Object.entries(lookAt(shot, solved, sources, t))) {
-      const moving = Object.entries(shot.moves).some(
+      const moving = Object.entries(solved.moves).some(
         ([other, m]) =>
           m.object === id && t > spans[other].start && t < spans[other].end && m.does !== "play",
       );

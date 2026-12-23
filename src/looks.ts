@@ -77,14 +77,15 @@ export function partsOf(thing: Thing, name: string, sources: Sources, capture?: 
     x: part.x + pad,
     y: part.y + pad,
   }));
-  if (!found.length) throw new Error(`Nothing in "${thing.capture}" matches the part "${name}".`);
+  if (!found.length)
+    throw new Error(`Nothing in "${capture ?? thing.capture}" matches the part "${name}".`);
   return found;
 }
 
 export const solveWith = (shot: Shot, sources: Sources): Solved =>
   solve(shot, (move) =>
     move.does === "show" && move.part
-      ? partsOf(shot.objects[move.object], move.part, sources).length
+      ? partsOf(shot.objects[move.object], move.part, sources, move.capture).length
       : 1,
   );
 
@@ -156,7 +157,7 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
 
   const come = new Set<string>();
   const presence = new Map<string, { opacity: number; dy: number }>();
-  for (const [id, move] of Object.entries(shot.moves)) {
+  for (const [id, move] of Object.entries(solved.moves)) {
     const look = looks[move.object];
     const { anchor } = shot.objects[move.object];
     const size = sizes[move.object];
@@ -181,14 +182,16 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
       }
       case "go": {
         const scale = mix(look.scale, move.scale ?? look.scale, p);
+        // Where it is but for what coming or going has shifted it by, which is put back after.
+        const dy = presence.get(move.object)?.dy ?? 0;
         const from = {
           x: look.rect.x + look.rect.w / 2,
-          y: look.rect.y + (anchor === "top" ? 0 : look.rect.h / 2),
+          y: look.rect.y - dy + (anchor === "top" ? 0 : look.rect.h / 2),
         };
         const to = move.at ?? from;
         look.scale = scale;
         look.rect = boxAt(
-          { x: mix(from.x, to.x, p), y: mix(from.y, to.y, p) },
+          { x: mix(from.x, to.x, p), y: mix(from.y, to.y, p) + dy },
           size,
           scale,
           anchor,
@@ -230,7 +233,14 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
         look.done.dim = 0;
         break;
       case "show": {
-        const count = partsOf(shot.objects[move.object], move.part ?? "", sources).length;
+        // Shown again in another state, it does not hide what is there until it begins.
+        if (look.shown[move.part ?? ""] && raw(id) <= 0) break;
+        const { length: count } = partsOf(
+          shot.objects[move.object],
+          move.part ?? "",
+          sources,
+          move.capture,
+        );
         look.shown[move.part ?? ""] = {
           how: move.how ?? "rise",
           pieces: Array.from({ length: count }, (_, i) => {
@@ -291,7 +301,7 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
           look.opacity = 0;
         break;
       case "say":
-        look.spoken = Object.values(shot.moves[move.rides ?? ""]?.words ?? {}).map(([from]) =>
+        look.spoken = Object.values(solved.moves[move.rides ?? ""]?.words ?? {}).map(([from]) =>
           ease(linear(t, start + from, start + from + 0.28)),
         );
         if (t < start) look.opacity = 0;
@@ -304,7 +314,7 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
   // A pointer is there from its first trip on.
   for (const [id, thing] of Object.entries(shot.objects)) {
     if (thing.is !== "pointer") continue;
-    const trips = Object.entries(shot.moves).filter(
+    const trips = Object.entries(solved.moves).filter(
       ([, m]) => m.object === id && m.does === "travel",
     );
     if (!trips.some(([trip]) => t > solved.spans[trip].start)) looks[id].opacity = 0;
@@ -314,8 +324,8 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
 }
 
 /** The first and last frame a composition shows: its cut, or as many as it plays for. */
-export function framesOf(shot: Shot, solved: Solved, id: string, fps: number): [number, number] {
-  const play = Object.entries(shot.moves).find(([, m]) => m.object === id && m.does === "play");
+export function framesOf(solved: Solved, id: string, fps: number): [number, number] {
+  const play = Object.entries(solved.moves).find(([, m]) => m.object === id && m.does === "play");
   if (!play) return [0, 0];
   const { start, end } = solved.spans[play[0]];
   return play[1].cut ?? [0, Math.round((end - start) * fps)];
@@ -323,11 +333,11 @@ export function framesOf(shot: Shot, solved: Solved, id: string, fps: number): [
 
 /** A composition's props with every `{"when": …}` turned into its own frame at that moment. */
 export function propsAt(shot: Shot, solved: Solved, sources: Sources, id: string, fps: number) {
-  const play = Object.entries(shot.moves).find(([, m]) => m.object === id && m.does === "play");
+  const play = Object.entries(solved.moves).find(([, m]) => m.object === id && m.does === "play");
   if (!play) return {};
   const [name] = play;
   const { start, end } = solved.spans[name];
-  const [first, last] = framesOf(shot, solved, id, fps);
+  const [first, last] = framesOf(solved, id, fps);
   const time = (when: string) => solveWith({ ...shot, ends: when }, sources).ends;
   const fill = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(fill);
@@ -339,12 +349,12 @@ export function propsAt(shot: Shot, solved: Solved, sources: Sources, id: string
   return fill(shot.objects[id].props ?? {}) as Record<string, unknown>;
 }
 
-export const playing = (shot: Shot, id: string) =>
-  Object.values(shot.moves).find((move) => move.object === id && move.does === "play");
+export const playing = (solved: Solved, id: string) =>
+  Object.values(solved.moves).find((move) => move.object === id && move.does === "play");
 
 /** Every stretch of sound: which clip, from which second of it, when and how long. */
 export function sounds(shot: Shot, solved: Solved) {
-  return Object.entries(shot.moves).flatMap(([id, move]) => {
+  return Object.entries(solved.moves).flatMap(([id, move]) => {
     const { clip } = shot.objects[move.object];
     if (move.does !== "play" || !clip || !move.cut || !move.hear) return [];
     const [from, to] = move.hear;

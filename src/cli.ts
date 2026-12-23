@@ -15,10 +15,11 @@ const HELP = `vean <command> <film folder> ...
   open <film> [--port 4400] [--host 0.0.0.0]   the editor, in your browser
   show <film>                    every object, and every move: when it runs and what it waits on
   at <film> <seconds> [object]   where things are at a moment
-  set <film> <path> <value>      change one value: fold.lasts 1.2, button.at.x 600, ends "end.end"
+  set <film> <path> <value>      change one value: fold.lasts 1.2, button.at.x 600, opening.holds 2
   check <film>                   what a viewer would trip on
   changes <film> | undo <film>   what was changed, by whom, in words
-  look <film> <out.png> <s>...   those moments side by side
+  look <film> <out.png> [when]...   those moments side by side: seconds, a scene, or "zoom@40%";
+                                 with none, every scene as it settles
   export <film> <out.mp4> [--tabs 4]
   capture <film> [name...] --start <url>   record the app, as captures.json says
   parts <film> [recording]       what the recordings hold that a move can aim at
@@ -82,17 +83,27 @@ async function main() {
       console.log(`${shot.name}: ${server.url}`);
       return;
     }
-    case "show":
+    case "show": {
       for (const [id, { is, at, says }] of Object.entries(shot.objects))
         console.log(
           `${id}: ${is} at (${at.x}, ${at.y})${says ? `, says ${JSON.stringify(says)}` : ""}`,
         );
       console.log();
-      for (const [id, move] of Object.entries(shot.moves)) {
+      const coming = Object.entries(solved.scenes);
+      for (const [id, move] of Object.entries(solved.moves)) {
         const { start, end } = solved.spans[id];
+        while (coming.length && coming[0][1].start <= start + 0.02) {
+          const [[name, scene]] = coming.splice(0, 1);
+          console.log(
+            `\n${name}, ${seconds(scene.start)} to ${seconds(scene.end)}: ${Object.keys(shot.scenes?.[name].on ?? {}).join(", ")}`,
+          );
+        }
         const why = move.rides
           ? `Part of ${move.rides}`
-          : [move.start && sayWhen(shot, move.start), move.end && sayWhen(shot, move.end, "Ends")]
+          : [
+              move.start && sayWhen(solved.moves, move.start),
+              move.end && sayWhen(solved.moves, move.end, "Ends"),
+            ]
               .filter(Boolean)
               .join("; ");
         console.log(
@@ -101,6 +112,7 @@ async function main() {
       }
       console.log(`\nEnds at ${seconds(solved.ends)}.`);
       return findings(shot);
+    }
     case "at":
       for (const [id, { rect, opacity }] of Object.entries(
         lookAt(shot, solved, material, Number(rest[0])),
@@ -119,8 +131,11 @@ async function main() {
       const keys = path.split(".");
       const next = structuredClone(shot);
       type Spot = Record<string, unknown>;
-      const roots = [next, next.moves, next.objects] as unknown as Spot[];
-      let spot = roots.find((root) => keys[0] in root);
+      // A move a scene makes is changed by naming it, though the film has not said a word of it.
+      if (solved.moves[keys[0]]) next.moves[keys[0]] ??= {};
+      const roots = [next, next.scenes ?? {}, next.moves, next.objects] as unknown as Spot[];
+      // The shot may never have said its pace or its end.
+      let spot = path === "pace" || path === "ends" ? roots[0] : roots.find((r) => keys[0] in r);
       for (const key of keys.slice(0, -1)) spot = spot?.[key] as Spot | undefined;
       if (!spot) throw new Error(`There is no ${path}. See "vean show".`);
       const text = said.join(" ");
@@ -141,7 +156,7 @@ async function main() {
       await project.undo();
       return console.log("Took back the newest change.");
     case "look":
-      await look(project, resolve(rest[0]), rest.slice(1).map(Number));
+      await look(project, resolve(rest[0]), rest.slice(1));
       return console.log(resolve(rest[0]));
     case "export": {
       const began = performance.now();

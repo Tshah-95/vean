@@ -147,7 +147,7 @@ export function Stage({
     const size = sizeOf(thing, material);
     // Kept on the stage unseen, so a composition is awake when its turn comes.
     if (thing.is === "remotion") {
-      const [from, to] = framesOf(shot, solved, id, shot.fps);
+      const [from, to] = framesOf(solved, id, shot.fps);
       const frame = Math.min(to, Math.floor(mix(from, to + 1, look.done.play ?? 0) + 1e-6));
       return (
         <div
@@ -177,7 +177,7 @@ export function Stage({
       transform: `translate(${look.rect.x}px, ${look.rect.y}px)`,
     };
     if (thing.is === "pointer") {
-      const presses = Object.entries(shot.moves).filter(
+      const presses = Object.entries(solved.moves).filter(
         ([, m]) => m.object === id && m.does === "press",
       );
       const last = presses.map(([press]) => solved.spans[press].start).findLast((at) => at <= t);
@@ -190,7 +190,7 @@ export function Stage({
     if (thing.is === "footage") {
       const clip = material.clips[thing.clip ?? ""];
       if (!clip) throw new Error(`There is no clip called "${thing.clip}" in footage/.`);
-      const reframe = Object.values(shot.moves).find(
+      const reframe = Object.values(solved.moves).find(
         (m) => m.object === id && m.does === "reframe",
       );
       const p = look.done.reframe ?? 0;
@@ -209,7 +209,7 @@ export function Stage({
           <Footage
             look={look}
             thing={thing}
-            play={playing(shot, id)}
+            play={playing(solved, id)}
             reframe={reframe}
             clip={clip}
           />

@@ -89,7 +89,7 @@ export type Move = {
   /** go: where it ends up. */
   at?: Point;
   scale?: number;
-  /** become: the recording it turns into. */
+  /** become: the recording it turns into. show: the one whose parts arrive. */
   capture?: string;
   /** play: seconds of a clip, or frames of a composition; which seconds are heard; words said. */
   cut?: [number, number];
@@ -100,6 +100,31 @@ export type Move = {
   window?: Rect;
 };
 
+/** What a thing is like in a scene. What is left out stays as it last was, except `only`, which is
+ * for that scene alone. */
+export type Being = {
+  capture?: string;
+  at?: Point;
+  scale?: number;
+  /** The part looked at, and how visible the others stay (0.3). */
+  only?: string;
+  others?: number;
+  /** The part that arrives in turn. */
+  shows?: string;
+  every?: number;
+  how?: Move["how"];
+};
+
+export type Scene = {
+  /** Everything on screen, by name. A recording's name alone is the state it is in. */
+  on: Record<string, string | Being>;
+  /** What the pointer presses to bring it about ("panel.save"). */
+  press?: string;
+  /** Seconds it stays once all is in place, or when it ends. Left out, long enough to read. */
+  holds?: number;
+  ends?: When;
+};
+
 export type Shot = {
   name: string;
   size: Size;
@@ -107,7 +132,11 @@ export type Shot = {
   background: string;
   /** How long the usual lengths are: 1 as they come, 0.8 brisker, 1.3 calmer. */
   pace?: number;
-  ends: When;
+  /** Left out, it ends with its last scene. */
+  ends?: When;
   objects: Record<string, Thing>;
-  moves: Record<string, Move>;
+  /** What is on screen, one moment after another. */
+  scenes?: Record<string, Scene>;
+  /** Anything a scene does not say, and changes to the moves scenes make, by their names. */
+  moves: Record<string, Partial<Move>>;
 };
