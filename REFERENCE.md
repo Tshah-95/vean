@@ -54,7 +54,7 @@ Any object can have `scale`, `style` (CSS, camelCase) and `pinned`: a part of an
 | `pointer` | `at` its start. It appears with its first `travel` |
 | `app` | `capture`, a recording by name. `pad` is room around it. It has its own size, so set `scale` |
 | `footage` | `clip`, `size`, `window` (the part of the picture shown), `cutout: true` for the person alone |
-| `remotion` | `piece`, a composition's id; `props`; `size`. It fills the frame |
+| `remotion` | `piece`, a composition's id; `props`; `size`. It fills the frame and needs no `at`. It is gone when its `play` ends, so end the film with it |
 
 **Parts of a recording.** `parts` gives names to what moves aim at:
 `{ "row": { "label": "row" }, "two": { "label": "row", "key": ["Oslo", "Kyoto"] }, "save": { "name": "Save" } }`.
@@ -86,6 +86,16 @@ own frame number at that moment.
 | `say` | A text's words arrive as they are said, with `rides` on the `play` that says them | |
 | `reframe` | Footage moves to a box, showing another part of its picture | `into`, `window` |
 
+## Fonts and colors
+
+`style.css` in the film's folder is loaded with it. Recording an app also keeps its fonts, in
+`files/fonts.css`. Import them there and a title can use the app's own face by name:
+
+```css
+@import url("/files/fonts.css");
+:root { --ink: #14213d; --pointer: var(--ink); }
+```
+
 ## Recording an app
 
 `captures.json` names each recording:
@@ -114,7 +124,8 @@ recording `become` another:
 
 **Several things, several states.** `pieces` keeps more than one thing from a page, each with its own
 `css`, `labels` and `restyle`: CSS laid on the page for that piece alone, to drop columns or narrow a
-table so it reads on a phone. When a state is one the app *saves*, give each a later `turn`, or they
+table so it reads on a phone. Hide a column's `<col>` along with its cells, if the table has them, or
+the widths move onto the wrong columns. When a state is one the app *saves*, give each a later `turn`, or they
 overwrite one another; `press` clicks only what it finds, so it can say "if not already on". End with
 a turn that puts the app back, with `"pieces": {}`.
 
@@ -135,6 +146,8 @@ a turn that puts the app back, with `"pieces": {}`.
 
 - Record a thing whole, once for each state, and let it `become` the next. If you are moving its rows
   yourself, they are missing a `key`.
+- Two things that only resemble each other (a card for one program, a card for another) are two
+  objects: let one leave as the other appears. `become` is for one thing in two states.
 - Look in the middle of a change, not only before and after it.
 - `vean check` finds clicks that miss, words that leave too soon, and things left outside the frame.
   It does not see `paint`, so a recording with hidden columns can be reported as too wide.

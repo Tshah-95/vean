@@ -54,7 +54,6 @@ async function main() {
     console.log(name, await clip(project, name, video, Number(from), Number(lasts), cutout));
     return;
   }
-  const { shot, changes } = await project.load();
   const material = await project.material();
   if (command === "parts") {
     for (const [name, { parts }] of Object.entries(material.recordings))
@@ -63,6 +62,7 @@ async function main() {
           console.log(`${name}  ${part.kind.padEnd(6)} ${part.label ?? ""} ${id.slice(0, 90)}`);
     return;
   }
+  const { shot, changes } = await project.load();
   const solved = solveWith(shot, material);
   const findings = (now: Shot) => {
     const found = check(now, solveWith(now, material), material);

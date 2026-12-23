@@ -104,8 +104,15 @@ export function Piece({
       ref={host}
       title={name}
       src="/remotion/index.html"
-      className="pointer-events-none absolute top-0 left-0 border-0"
-      style={{ width: size.w, height: size.h }}
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        border: 0,
+        pointerEvents: "none",
+        width: size.w,
+        height: size.h,
+      }}
     />
   );
 }

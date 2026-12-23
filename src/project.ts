@@ -63,7 +63,16 @@ export class Project {
       throw new Error(`There is no shot.json in ${this.folder}.`);
     const text = await readFile(this.path("shot.json"), "utf8");
     const changes = (await this.log()).map(({ before: _, ...change }) => change).reverse();
-    return { shot: JSON.parse(text), version: versionOf(text), changes: changes.slice(0, 30) };
+    const shot: Shot = JSON.parse(text);
+    for (const [id, thing] of Object.entries(shot.objects)) {
+      // A composition fills the frame, so it need not say where it is.
+      if (thing.is === "remotion") {
+        thing.at ??= { x: shot.size.w / 2, y: shot.size.h / 2 };
+        thing.size ??= shot.size;
+      }
+      if (!thing.at) throw new Error(`"${id}" does not say where it is: give it an "at".`);
+    }
+    return { shot, version: versionOf(text), changes: changes.slice(0, 30) };
   }
 
   async save(next: Shot, by: string, version?: string) {
