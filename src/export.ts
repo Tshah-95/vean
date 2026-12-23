@@ -1,6 +1,6 @@
 // Pictures the stage in headless Chrome, several tabs at once, and hands the frames to ffmpeg.
 import { type Size, withChrome } from "./chrome";
-import { solveWith, sounds } from "./looks";
+import { lookAt, solveWith, sounds } from "./looks";
 import type { Project } from "./project";
 import { serve } from "./server";
 
@@ -13,6 +13,8 @@ async function draw(
   size: Size,
   tabs: number,
   each: (png: Buffer) => Promise<unknown>,
+  /** Moments to pass through before one of them, when the ones asked for are not in a row. */
+  toward: (t: number) => number[] = () => [],
 ) {
   const server = serve(project);
   try {
@@ -49,6 +51,7 @@ async function draw(
           for (let i = Math.max(0, k * run - RUN_UP); i < Math.min(times.length, k * run); i++)
             await at(times[i]);
           for (let i = k * run; i < Math.min(times.length, (k + 1) * run); i++) {
+            for (const t of toward(times[i])) await at(t);
             drawn.set(i, await at(times[i]));
             if (i === next) await hand();
           }
@@ -83,7 +86,8 @@ async function feed(
 export async function look(project: Project, out: string, asked: string[], wide = 540) {
   const { shot } = await project.load();
   const sources = await project.material();
-  const { scenes, ends } = solveWith(shot, sources);
+  const solved = solveWith(shot, sources);
+  const { scenes, ends } = solved;
   // A scene is pictured as it settles to, just before the next one begins.
   const times = asked.length
     ? asked.map((when) =>
@@ -96,8 +100,16 @@ export async function look(project: Project, out: string, asked: string[], wide 
     : Object.values(scenes).map(({ end }) => Math.min(end, ends) - 0.05);
   if (!times.length) throw new Error("Say which seconds to look at.");
   const tile = `scale=${wide}:-1,tile=${times.length}x1:padding=8:color=white`;
+  // A piece on screen is run up to the moment as the export does, or it is caught half awake.
+  const pieces = Object.keys(shot.objects).filter((id) => shot.objects[id].is === "remotion");
+  const toward = (t: number) => {
+    const looks = lookAt(shot, solved, sources, t);
+    if (!pieces.some((id) => looks[id].opacity > 0)) return [];
+    const before = Array.from({ length: RUN_UP }, (_, i) => t - (RUN_UP - i) / shot.fps);
+    return before.filter((at) => at >= 0);
+  };
   await feed(ffmpeg(["-i", "-", "-vf", tile, "-frames:v", "1", out]), (each) =>
-    draw(project, times, shot.size, 4, each),
+    draw(project, times, shot.size, 4, each, toward),
   );
 }
 
