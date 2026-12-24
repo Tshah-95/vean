@@ -44,7 +44,7 @@ bun src/cli.ts                                   # every command
 
 | | |
 | --- | --- |
-| `shot.json` | The whole film: named objects, the scenes they are in, and moves for anything else |
+| `shot.json` | The whole film: named objects and the styles they share, the scenes they are in, and moves for anything else |
 | `captures.json`, `captures/` | Parts of a running app, recorded as elements and named parts |
 | `footage/` | Clips: their frames, their sound, and a person cut out of them if you have one |
 | `remotion/` | A bundled Remotion project, used as it is (`remotion bundle --public-path=/remotion/`) |

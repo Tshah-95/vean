@@ -3,6 +3,7 @@ import { type Size, withChrome } from "./chrome";
 import { lookAt, solveWith, sounds } from "./looks";
 import type { Project } from "./project";
 import { serve } from "./server";
+import { things } from "./styles";
 
 /** Frames drawn and thrown away before a tab's own. */
 const RUN_UP = 20;
@@ -101,7 +102,7 @@ export async function look(project: Project, out: string, asked: string[], wide 
   if (!times.length) throw new Error("Say which seconds to look at.");
   const tile = `scale=${wide}:-1,tile=${times.length}x1:padding=8:color=white`;
   // A piece on screen is run up to the moment as the export does, or it is caught half awake.
-  const pieces = Object.keys(shot.objects).filter((id) => shot.objects[id].is === "remotion");
+  const pieces = Object.keys(shot.objects).filter((id) => things(shot)[id].is === "remotion");
   const toward = (t: number) => {
     const looks = lookAt(shot, solved, sources, t);
     if (!pieces.some((id) => looks[id].opacity > 0)) return [];

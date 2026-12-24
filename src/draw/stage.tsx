@@ -15,6 +15,7 @@ import {
   sizeOf,
 } from "../looks";
 import type { Shot, Thing } from "../shot";
+import { things } from "../styles";
 import type { Solved } from "../time";
 import { type Clip, Footage } from "./footage";
 import { DrawRecording } from "./recording";
@@ -136,7 +137,7 @@ export function Stage({
   const pieces = useMemo(
     () =>
       Object.fromEntries(
-        Object.entries(shot.objects)
+        Object.entries(things(shot))
           .filter(([, thing]) => thing.is === "remotion")
           .map(([id]) => [id, JSON.stringify(propsAt(shot, solved, material, id, shot.fps))]),
       ),
@@ -278,7 +279,7 @@ export function Stage({
         background: shot.background,
       }}
     >
-      {Object.entries(shot.objects).map(([id, thing]) => draw(id, thing))}
+      {Object.entries(things(shot)).map(([id, thing]) => draw(id, thing))}
     </div>
   );
 }

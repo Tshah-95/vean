@@ -18,6 +18,7 @@ Do the third step again when you think it is finished, from the exported film an
 ```json
 {
   "name": "Hello", "size": { "w": 1080, "h": 1920 }, "fps": 30, "background": "#fff",
+  "styles": { "<name>": { "is": "...", "style": {} } },
   "objects": { "<id>": { "is": "...", "at": { "x": 540, "y": 960 } } },
   "scenes": { "<id>": { "on": { "<object>": {} } } },
   "moves": { "<id>": { "name": "Card in", "object": "<id>", "does": "...", "start": "0s", "lasts": 0.6 } }
@@ -25,7 +26,7 @@ Do the third step again when you think it is finished, from the exported film an
 ```
 
 Later objects are drawn over earlier ones. `at` is an object's center, in the frame's pixels.
-Ids are lower case, with dashes. A film with no scenes needs an `ends`, and its moves apply in the
+Ids are lower case, with dashes. `styles` and `scenes` can be left out. A film with no scenes needs an `ends`, and its moves apply in the
 order they are written; with scenes, it ends with the last one, and moves apply as they happen.
 
 ## Scenes
@@ -104,6 +105,23 @@ Any object can have `scale`, `style` (CSS, camelCase) and `pinned`: a part of an
 | `app` | `capture`, a recording by name. `pad` is room around it. It has its own size, so set `scale` |
 | `footage` | `clip`, `size`, `window` (the part of the picture shown), `cutout: true` for the person alone |
 | `remotion` | `piece`, a composition's id; `props`; `size`. It fills the frame and needs no `at`. It is gone when its `play` ends, so end the film with it |
+
+**Styles.** What several objects share is said once, under `styles`, and an object `like` one says only
+what is its own:
+
+```json
+"styles": {
+  "title": { "is": "text", "at": { "x": 540, "y": 200 }, "size": { "w": 960, "h": 220 },
+             "style": { "font": "600 92px/1.08 Inter", "textAlign": "center" } }
+},
+"objects": {
+  "ask":  { "like": "title", "says": "Where would you live?" },
+  "rent": { "like": "title", "says": "Rent you can pay", "style": { "color": "crimson" } }
+}
+```
+
+A style can hold anything an object can. `style` adds to the style's CSS; anything else replaces what
+the style says. Change the style and everything like it follows: `vean set <film> title.at.y 240`.
 
 **Parts of a recording.** `parts` gives names to what moves aim at:
 `{ "row": { "label": "row" }, "two": { "label": "row", "key": ["Oslo", "Kyoto"] }, "save": { "name": "Save" } }`.
@@ -199,6 +217,7 @@ a turn that puts the app back, with `"pieces": {}`.
 
 ## Things worth knowing
 
+- Writing the same `style`, `at` or `size` a second time is the moment to name it under `styles`.
 - Record a thing whole, once for each state, and let it `become` the next. If you are moving its rows
   yourself, they are missing a `key`.
 - Two things that only resemble each other (a card for one program, a card for another) are two

@@ -46,6 +46,9 @@ export type Thing = {
   props?: Record<string, unknown>;
 };
 
+/** What the file says about an object: all of it, or what differs from the style it is like. */
+export type Said = Partial<Thing> & { like?: string };
+
 export type Verb =
   | "appear"
   | "leave"
@@ -134,7 +137,10 @@ export type Shot = {
   pace?: number;
   /** Left out, it ends with its last scene. */
   ends?: When;
-  objects: Record<string, Thing>;
+  /** What several objects share, by a name of its own ("title"). */
+  styles?: Record<string, Partial<Thing>>;
+  /** What the file says; `things` has them in full. */
+  objects: Record<string, Said>;
   /** What is on screen, one moment after another. */
   scenes?: Record<string, Scene>;
   /** Anything a scene does not say, and changes to the moves scenes make, by their names. */

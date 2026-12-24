@@ -8,14 +8,15 @@ import { lookAt, solveWith } from "./looks";
 import { Project } from "./project";
 import { serve } from "./server";
 import type { Shot } from "./shot";
+import { likes, things } from "./styles";
 import { sayWhen, seconds } from "./time";
 
 const HELP = `vean <command> <film folder> ...
 
   open <film> [--port 4400] [--host 0.0.0.0]   the editor, in your browser
-  show <film>                    every object, and every move: when it runs and what it waits on
+  show <film>                    every style, object and move: when it runs and what it waits on
   at <film> <seconds> [object]   where things are at a moment
-  set <film> <path> <value>      change one value: fold.lasts 1.2, button.at.x 600, opening.holds 2
+  set <film> <path> <value>      change one value: fold.lasts 1.2, button.at.x 600, title.style.color red
   check <film>                   what a viewer would trip on
   changes <film> | undo <film>   what was changed, by whom, in words
   look <film> <out.png> [when]...   those moments side by side: seconds, a scene, or "zoom@40%";
@@ -84,7 +85,9 @@ async function main() {
       return;
     }
     case "show": {
-      for (const [id, { is, at, says }] of Object.entries(shot.objects))
+      for (const name of Object.keys(shot.styles ?? {}))
+        console.log(`${name}: a style, for ${likes(shot, name).join(", ") || "nothing yet"}`);
+      for (const [id, { is, at, says }] of Object.entries(things(shot)))
         console.log(
           `${id}: ${is} at (${at.x}, ${at.y})${says ? `, says ${JSON.stringify(says)}` : ""}`,
         );
@@ -133,7 +136,17 @@ async function main() {
       type Spot = Record<string, unknown>;
       // A move a scene makes is changed by naming it, though the film has not said a word of it.
       if (solved.moves[keys[0]]) next.moves[keys[0]] ??= {};
-      const roots = [next, next.scenes ?? {}, next.moves, next.objects] as unknown as Spot[];
+      // What an object has from its style becomes its own when part of it is changed.
+      const [own, whole] = [next.objects[keys[0]], things(shot)[keys[0]]] as unknown as Spot[];
+      if (own && keys[2] && own[keys[1]] === undefined && whole[keys[1]] !== undefined)
+        own[keys[1]] = keys[1] === "style" ? {} : structuredClone(whole[keys[1]]);
+      const roots = [
+        next,
+        next.scenes ?? {},
+        next.moves,
+        next.objects,
+        next.styles ?? {},
+      ] as unknown as Spot[];
       // The shot may never have said its pace or its end.
       let spot = path === "pace" || path === "ends" ? roots[0] : roots.find((r) => keys[0] in r);
       for (const key of keys.slice(0, -1)) spot = spot?.[key] as Spot | undefined;

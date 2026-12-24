@@ -6,6 +6,7 @@ import { lookAt, propsAt, solveWith } from "../src/looks";
 import { Project } from "../src/project";
 import type { Recording } from "../src/recording";
 import type { Shot } from "../src/shot";
+import { things } from "../src/styles";
 import { readWhen, solve, writeWhen } from "../src/time";
 
 const project = new Project(`${import.meta.dir}/../examples/hello`);
@@ -356,4 +357,64 @@ test("a press that brings the last scene is let go of, and a scene can place wha
   expect(lookAt(short, now, lists, now.ends).pointer.opacity).toBe(0);
   expect(lookAt(short, now, lists, 0).table.rect.y).toBeCloseTo(10);
   expect(check(short, now, lists).filter(({ say }) => say.includes("jump"))).toEqual([]);
+});
+
+/** Two titles and an odd one out, sharing a style. */
+const styled: Shot = {
+  ...shot,
+  ends: "1s",
+  styles: {
+    heading: {
+      is: "text",
+      at: { x: 100, y: 50 },
+      size: { w: 100, h: 20 },
+      style: { font: "600 90px Inter", color: "navy" },
+    },
+  },
+  objects: {
+    one: { like: "heading", says: "One" },
+    two: { like: "heading", says: "Two", at: { x: 100, y: 80 }, style: { fontSize: 60 } },
+  },
+  moves: {},
+};
+
+test("an object like a style is the style and what it says itself", () => {
+  const { one, two } = things(styled);
+  expect(one).toEqual({
+    ...styled.styles?.heading,
+    is: "text",
+    at: { x: 100, y: 50 },
+    says: "One",
+  });
+  expect(two.at).toEqual({ x: 100, y: 80 });
+  expect(Object.entries(two.style ?? {})).toEqual([
+    ["font", "600 90px Inter"],
+    ["color", "navy"],
+    ["fontSize", 60],
+  ]);
+  const wrong = { ...styled, objects: { one: { like: "headin", says: "One" } } };
+  expect(() => things(wrong)).toThrow('"one" is like "headin", but the styles are: heading.');
+});
+
+test("changing a style is one change, and what is like it follows", () => {
+  const next = structuredClone(styled);
+  Object.assign(next.styles?.heading.style ?? {}, { color: "red" });
+  const { said, followed } = explain(styled, next, material);
+  expect(said).toEqual(
+    ["heading: color is now “red”, was “navy”."].map((s) => s.replace(/[“”]/g, '"')),
+  );
+  expect(followed).toEqual(["one", "two"]);
+  expect(things(next).one.style?.color).toBe("red");
+  const lower = structuredClone(styled);
+  Object.assign(lower.styles?.heading ?? {}, { at: { x: 100, y: 60 } });
+  expect(explain(styled, lower, material).followed).toEqual(["one"]);
+});
+
+test("dragging one title leaves the others, and it can go back to its style", () => {
+  const moved = place(styled, "one", { x: 130, y: 50 });
+  expect(things(moved).two).toEqual(things(styled).two);
+  expect(explain(styled, moved, material).said).toEqual(["Moved one 30 px right, to (130, 50)."]);
+  expect(explain(moved, styled, material).said).toEqual(["Moved one 30 px left, to (100, 50)."]);
+  const same = place(styled, "one", { x: 100, y: 50 });
+  expect(explain(same, styled, material).said).toEqual(["one: at is as “heading” has it."]);
 });

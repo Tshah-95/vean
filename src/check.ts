@@ -3,6 +3,7 @@
 import { lookAt, type Sources } from "./looks";
 import { reading } from "./scenes";
 import type { Shot } from "./shot";
+import { things } from "./styles";
 import { type Solved, seconds } from "./time";
 
 export type Finding = { at: number; say: string };
@@ -14,7 +15,7 @@ export function check(shot: Shot, solved: Solved, sources: Sources): Finding[] {
   const { spans, ends } = solved;
   for (const [id, move] of Object.entries(solved.moves)) {
     const { start, end } = spans[id];
-    const thing = shot.objects[move.object];
+    const thing = things(shot)[move.object];
     const seen = () => lookAt(shot, solved, sources, (start + end) / 2)[move.object].opacity > 0.01;
     if (move.does !== "press" && end > 0 && end - start < 0.149 && seen())
       found.push({ at: start, say: `“${move.name}” is so quick it reads as a jump.` });
@@ -67,7 +68,7 @@ export function check(shot: Shot, solved: Solved, sources: Sources): Finding[] {
         moving ||
         opacity < 0.9 ||
         !rect.w ||
-        ["pointer", "box"].includes(shot.objects[id].is)
+        ["pointer", "box"].includes(things(shot)[id].is)
       )
         continue;
       const w = Math.min(rect.x + rect.w, shot.size.w) - Math.max(rect.x, 0);

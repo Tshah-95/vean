@@ -9,6 +9,7 @@ import { lookAt, solveWith, sounds } from "../looks";
 import type { Saved } from "../project";
 import { holdOf } from "../scenes";
 import type { Shot } from "../shot";
+import { things } from "../styles";
 import { lastsOf, sayWhen, seconds } from "../time";
 
 type Drag = {
@@ -165,7 +166,7 @@ export function Editor({ first, material }: { first: Saved; material: Material }
   });
   const picked = rows.some(([id]) => id === asked) ? asked : rows[0]?.[0];
   const chosen = solved.moves[picked];
-  const object = chosen && shot.objects[chosen.object];
+  const object = chosen && things(shot)[chosen.object];
   const look = chosen && lookAt(shot, solved, material, t)[chosen.object];
   const movable =
     object && look && !on && look.opacity > 0.5 && !["remotion", "pointer"].includes(object.is);

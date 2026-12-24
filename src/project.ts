@@ -10,15 +10,16 @@ import type { Material } from "./draw/stage";
 import { explain } from "./edit";
 import type { Recording } from "./recording";
 import type { Shot } from "./shot";
+import { things } from "./styles";
 
 type Change = { at: string; by: string; said: string[]; followed: string[]; before: Shot };
 export type Saved = { shot: Shot; version: string; changes: Omit<Change, "before">[] };
 
 const versionOf = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 12);
 
-/** One object, scene or move to a line, so an edit reads as one line in a diff. */
+/** One style, object, scene or move to a line, so an edit reads as one line in a diff. */
 export function print(shot: Shot) {
-  const { objects, scenes, moves, ...rest } = shot;
+  const { styles, objects, scenes, moves, ...rest } = shot;
   const lines = (group: object) =>
     Object.entries(group)
       .map(([id, value]) => `    ${JSON.stringify(id)}: ${JSON.stringify(value)}`)
@@ -26,7 +27,7 @@ export function print(shot: Shot) {
   const head = Object.entries(rest).map(
     ([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`,
   );
-  const groups = Object.entries({ objects, scenes, moves })
+  const groups = Object.entries({ styles, objects, scenes, moves })
     .filter(([, group]) => group && Object.keys(group).length)
     .map(([name, group]) => `  "${name}": {\n${lines(group as object)}\n  }`);
   return `{\n${head.join("\n")}\n${groups.join(",\n")}\n}\n`;
@@ -70,14 +71,8 @@ export class Project {
     const text = await readFile(this.path("shot.json"), "utf8");
     const changes = (await this.log()).map(({ before: _, ...change }) => change).reverse();
     const shot = parse(text);
-    for (const [id, thing] of Object.entries(shot.objects)) {
-      // A composition fills the frame, so it need not say where it is.
-      if (thing.is === "remotion") {
-        thing.at ??= { x: shot.size.w / 2, y: shot.size.h / 2 };
-        thing.size ??= shot.size;
-      }
-      if (!thing.at) throw new Error(`"${id}" does not say where it is: give it an "at".`);
-    }
+    // An object that is missing something is refused here, by name.
+    things(shot);
     return { shot, version: versionOf(text), changes: changes.slice(0, 30) };
   }
 

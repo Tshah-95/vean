@@ -2,6 +2,7 @@
 // always give the same answer, so preview, export and an AI asking all agree.
 import { type Part, pick, type Recording } from "./recording";
 import type { Move, Point, Rect, Shot, Size, Thing } from "./shot";
+import { things } from "./styles";
 import { lastsOf, type Solved, solve } from "./time";
 
 /** Everything the shot draws from, by name. */
@@ -85,7 +86,7 @@ export function partsOf(thing: Thing, name: string, sources: Sources, capture?: 
 export const solveWith = (shot: Shot, sources: Sources): Solved =>
   solve(shot, (move) =>
     move.does === "show" && move.part
-      ? partsOf(shot.objects[move.object], move.part, sources, move.capture).length
+      ? partsOf(things(shot)[move.object], move.part, sources, move.capture).length
       : 1,
   );
 
@@ -104,28 +105,29 @@ const onScreen = (look: Look, part: Rect): Rect => ({
 
 export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) {
   const looks: Record<string, Look> = {};
+  const objects = things(shot);
   const sizes = Object.fromEntries(
-    Object.entries(shot.objects).map(([id, thing]) => [id, sizeOf(thing, sources)]),
+    Object.entries(objects).map(([id, thing]) => [id, sizeOf(thing, sources)]),
   );
   const raw = (id: string) => linear(t, solved.spans[id].start, solved.spans[id].end);
   const resting = (id: string) => {
-    const thing = shot.objects[id];
+    const thing = objects[id];
     return boxAt(thing.at, sizes[id], thing.scale ?? 1, thing.anchor);
   };
   /** "filters.drive" as the box it covers now; "button" as where that object rests. */
   const target = (name = ""): Rect => {
     const [id, part] = name.split(".");
-    if (!shot.objects[id]) throw new Error(`"${name}" is not in the shot.`);
+    if (!objects[id]) throw new Error(`"${name}" is not in the shot.`);
     if (!part) return resting(id);
     const { become } = looks[id];
-    const on = (capture?: string) => partsOf(shot.objects[id], part, sources, capture)[0];
+    const on = (capture?: string) => partsOf(objects[id], part, sources, capture)[0];
     if (!become || become.p >= 1) return onScreen(pin(id), on(become?.to));
     if (become.p <= 0) return onScreen(pin(id), on(become.from));
     return onScreen(pin(id), mixRect(on(become.from), on(become.to), become.p));
   };
   /** A look where it is really drawn: a pinned thing rides the part it is pinned to. */
   const pin = (id: string): Look => {
-    const thing = shot.objects[id];
+    const thing = objects[id];
     const look = looks[id];
     if (!thing.pinned) return look;
     const host = pin(thing.pinned.split(".")[0]);
@@ -145,7 +147,7 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
     };
   };
 
-  for (const [id, thing] of Object.entries(shot.objects))
+  for (const [id, thing] of Object.entries(objects))
     looks[id] = {
       rect: resting(id),
       scale: thing.scale ?? 1,
@@ -159,7 +161,7 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
   const presence = new Map<string, { opacity: number; dy: number }>();
   for (const [id, move] of Object.entries(solved.moves)) {
     const look = looks[move.object];
-    const { anchor } = shot.objects[move.object];
+    const { anchor } = objects[move.object];
     const size = sizes[move.object];
     const { start, end } = solved.spans[id];
     const p = ease(raw(id));
@@ -200,7 +202,7 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
       }
       case "zoom": {
         // One steady push: the scale grows evenly in ratio while the part travels straight.
-        const part = partsOf(shot.objects[move.object], move.part ?? "", sources)[0];
+        const part = partsOf(objects[move.object], move.part ?? "", sources)[0];
         const goal = target(move.onto);
         const first = look.scale;
         const scale = first * (goal.w / part.w / first) ** p;
@@ -236,7 +238,7 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
         // Shown again in another state, it does not hide what is there until it begins.
         if (look.shown[move.part ?? ""] && raw(id) <= 0) break;
         const { length: count } = partsOf(
-          shot.objects[move.object],
+          objects[move.object],
           move.part ?? "",
           sources,
           move.capture,
@@ -262,7 +264,7 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
         // The latest one begun; whatever came before it has already happened.
         if (raw(id) <= 0) break;
         look.become = { from: look.become?.to, to: move.capture ?? "", p };
-        const next = sizeOf(shot.objects[move.object], sources, move.capture);
+        const next = sizeOf(objects[move.object], sources, move.capture);
         const now = { w: mix(size.w, next.w, p), h: mix(size.h, next.h, p) };
         const at = {
           x: look.rect.x + look.rect.w / 2,
@@ -297,8 +299,7 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
       }
       case "play":
         look.done.play = raw(id);
-        if (t < start || (shot.objects[move.object].is === "remotion" && t >= end))
-          look.opacity = 0;
+        if (t < start || (objects[move.object].is === "remotion" && t >= end)) look.opacity = 0;
         break;
       case "say":
         look.spoken = Object.values(solved.moves[move.rides ?? ""]?.words ?? {}).map(([from]) =>
@@ -312,7 +313,7 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
     }
   }
   // A pointer is there from its first trip on.
-  for (const [id, thing] of Object.entries(shot.objects)) {
+  for (const [id, thing] of Object.entries(objects)) {
     if (thing.is !== "pointer") continue;
     const trips = Object.entries(solved.moves).filter(
       ([, m]) => m.object === id && m.does === "travel",
@@ -346,7 +347,7 @@ export function propsAt(shot: Shot, solved: Solved, sources: Sources, id: string
       return Math.round(first + ((time(value.when) - start) / (end - start)) * (last - first));
     return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, fill(inner)]));
   };
-  return fill(shot.objects[id].props ?? {}) as Record<string, unknown>;
+  return fill(things(shot)[id].props ?? {}) as Record<string, unknown>;
 }
 
 export const playing = (solved: Solved, id: string) =>
@@ -355,7 +356,7 @@ export const playing = (solved: Solved, id: string) =>
 /** Every stretch of sound: which clip, from which second of it, when and how long. */
 export function sounds(shot: Shot, solved: Solved) {
   return Object.entries(solved.moves).flatMap(([id, move]) => {
-    const { clip } = shot.objects[move.object];
+    const { clip } = things(shot)[move.object];
     if (move.does !== "play" || !clip || !move.cut || !move.hear) return [];
     const [from, to] = move.hear;
     return [

@@ -2,7 +2,8 @@
 // its own because of it.
 import { type Sources, solveWith } from "./looks";
 import { beingOf, holdOf, placedBy } from "./scenes";
-import type { Move, Point, Scene, Shot } from "./shot";
+import type { Move, Point, Said, Scene, Shot, Thing } from "./shot";
+import { likes, things } from "./styles";
 import { lastsOf, readWhen, round, type Span, sayWhen, seconds, writeWhen } from "./time";
 
 /** What the shot says about a move. A scene's own move says nothing until something is changed. */
@@ -40,7 +41,7 @@ export function hold(shot: Shot, scene: string, long: number): Shot {
 /** Where an object rests during a scene, or at all. */
 export function restOf(shot: Shot, id: string, scene?: string): Point {
   const by = placedBy(shot, id, scene);
-  return (by && beingOf(shot.scenes?.[by] as Scene, id).at) || shot.objects[id].at;
+  return (by && beingOf(shot.scenes?.[by] as Scene, id).at) || things(shot)[id].at;
 }
 /** Puts an object somewhere else; whatever aims at it still does. In a film of scenes, the scene
  * that says where it is now is the one that changes. */
@@ -55,6 +56,25 @@ export function place(shot: Shot, id: string, to: Point, scene?: string): Shot {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** What is different between two objects or two styles, a sentence for each thing. */
+function thingSaid(id: string, old: Said, now: Said, style?: Partial<Thing>) {
+  const css = { was: old.style ?? {}, is: now.style ?? {} };
+  const line = (key: string, was: unknown, is: unknown, shared: unknown) =>
+    is === undefined && shared !== undefined
+      ? `${id}: ${key} is as “${now.like}” has it.`
+      : `${id}: ${key} is now ${brief(is)}, was ${brief(was)}.`;
+  const keys = Object.keys({ ...old, ...now }) as (keyof Said)[];
+  return keys.flatMap((key) => {
+    if (same(old[key], now[key]) || key === "at") return [];
+    if (key === "like")
+      return now.like ? `${id} is now like “${now.like}”.` : `${id} is now its own.`;
+    if (key !== "style") return line(key, old[key], now[key], style?.[key]);
+    return Object.keys({ ...css.was, ...css.is })
+      .filter((name) => css.was[name] !== css.is[name])
+      .map((name) => line(name, css.was[name], css.is[name], style?.style?.[name]));
+  });
+}
+
 const brief = (value: unknown) => {
   const text = JSON.stringify(value) ?? "nothing";
   return text.length > 80 ? `${text.slice(0, 77)}...` : text;
@@ -98,6 +118,23 @@ export function explain(before: Shot, after: Shot, sources: Sources) {
   const named = (id: string) => b.moves[id]?.name ?? a.moves[id]?.name ?? id;
   const said: string[] = scenesSaid(before, after);
   const direct = new Set<string>();
+  /** Objects a style changed under. */
+  const dressed: string[] = [];
+  const [had, has] = [before.styles ?? {}, after.styles ?? {}];
+  for (const [name, style] of Object.entries(has)) {
+    if (!had[name]) said.push(`Added the style “${name}”.`);
+    if (!had[name] || same(had[name], style)) continue;
+    said.push(...thingSaid(name, had[name], style));
+    if (!same(had[name].at, style.at))
+      said.push(`${name}: at is now ${brief(style.at)}, was ${brief(had[name].at)}.`);
+    // One with its own word on what changed stays as it was.
+    dressed.push(
+      ...likes(after, name).filter(
+        (id) => before.objects[id] && !same(things(before)[id], things(after)[id]),
+      ),
+    );
+  }
+  for (const name of Object.keys(had)) if (!has[name]) said.push(`Removed the style “${name}”.`);
   for (const [id, thing] of Object.entries(after.objects)) {
     const old = before.objects[id];
     if (!old) {
@@ -105,8 +142,10 @@ export function explain(before: Shot, after: Shot, sources: Sources) {
       continue;
     }
     if (!same(old.at, thing.at)) {
-      const dx = thing.at.x - old.at.x;
-      const dy = thing.at.y - old.at.y;
+      const at = things(after)[id].at;
+      const was = things(before)[id].at;
+      const dx = at.x - was.x;
+      const dy = at.y - was.y;
       const way = [
         dx && `${Math.abs(dx)} px ${dx > 0 ? "right" : "left"}`,
         dy && `${Math.abs(dy)} px ${dy > 0 ? "down" : "up"}`,
@@ -116,13 +155,14 @@ export function explain(before: Shot, after: Shot, sources: Sources) {
           (m) => m.object !== id && [m.to, m.from, m.onto].some((n) => n?.split(".")[0] === id),
         )
         .map((m) => m.name);
-      said.push(
-        `Moved ${id} ${way.join(" and ")}, to (${thing.at.x}, ${thing.at.y}).${aimed.length ? ` Still aimed at it: ${aimed.join(", ")}.` : ""}`,
-      );
+      if (!way.length)
+        said.push(`${id}: at is ${thing.at ? "its own" : `as “${thing.like}” has it`}.`);
+      else
+        said.push(
+          `Moved ${id} ${way.join(" and ")}, to (${at.x}, ${at.y}).${aimed.length ? ` Still aimed at it: ${aimed.join(", ")}.` : ""}`,
+        );
     }
-    for (const key of Object.keys({ ...old, ...thing }) as (keyof typeof thing)[])
-      if (key !== "at" && !same(old[key], thing[key]))
-        said.push(`${id}: ${key} is now ${brief(thing[key])}, was ${brief(old[key])}.`);
+    said.push(...thingSaid(id, old, thing, after.styles?.[thing.like ?? ""]));
   }
   for (const id of Object.keys(before.objects)) if (!after.objects[id]) said.push(`Removed ${id}.`);
   for (const [id, move] of Object.entries(after.moves)) {
@@ -149,7 +189,7 @@ export function explain(before: Shot, after: Shot, sources: Sources) {
   for (const id of Object.keys(before.moves))
     if (!after.moves[id])
       said.push(b.moves[id] ? `“${named(id)}” is as its scene has it.` : `Removed “${named(id)}”.`);
-  const { objects: _o, scenes: _s, moves: _m, ...film } = after;
+  const { styles: _t, objects: _o, scenes: _s, moves: _m, ...film } = after;
   for (const key of new Set([...Object.keys(film), "ends", "pace"]) as Set<keyof typeof film>)
     if (!same(before[key], after[key]))
       said.push(
@@ -168,5 +208,8 @@ export function explain(before: Shot, after: Shot, sources: Sources) {
       moved(a.spans[id], b.spans[id]) &&
       (!later.length || (after.moves[id]?.object && after.moves[id]?.does)),
   );
-  return { said, followed: [...later.map((name) => `the scene “${name}”`), ...own.map(named)] };
+  return {
+    said,
+    followed: [...dressed, ...later.map((name) => `the scene “${name}”`), ...own.map(named)],
+  };
 }

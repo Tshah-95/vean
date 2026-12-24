@@ -2,6 +2,7 @@
 // A scene is worked out into ordinary moves, so everything that reads moves never knows, and any one
 // of them can be changed by its name.
 import type { Being, Move, Scene, Shot, Thing } from "./shot";
+import { things } from "./styles";
 
 export type Staged = {
   /** Every move, the scenes' own and the hand-written, with what was changed about any of them. */
@@ -26,7 +27,7 @@ export function holdOf(shot: Shot, name: string) {
   const last = shot.scenes?.[all[all.indexOf(name) - 1]];
   const words = Object.keys(scene.on)
     .filter((id) => !last?.on[id])
-    .map((id) => shot.objects[id]?.says ?? "")
+    .map((id) => things(shot)[id]?.says ?? "")
     .join(" ")
     .trim();
   return scene.holds ?? Math.max(1.1, words ? 1.4 * reading(words) : 0) * (shot.pace ?? 1);
@@ -43,9 +44,10 @@ function changed(move: Move, by: Partial<Move> = {}): Move {
 
 export function stage(shot: Shot): Staged {
   const scenes = Object.entries(shot.scenes ?? {});
+  const objects = things(shot);
   const own: Record<string, Move> = {};
   const settles: Record<string, string[]> = {};
-  const pointer = Object.keys(shot.objects).find((id) => shot.objects[id].is === "pointer");
+  const pointer = Object.keys(objects).find((id) => objects[id].is === "pointer");
   /** What each thing was last like, and the scenes' things that have been on at all. */
   const now: Record<string, Being> = {};
   const been = new Set<string>();
@@ -58,7 +60,7 @@ export function stage(shot: Shot): Staged {
     const after = scenes[i + 1]?.[1];
     settles[scene] = [];
     for (const id of Object.keys(on)) {
-      if (!shot.objects[id])
+      if (!objects[id])
         throw new Error(`The scene "${scene}" has "${id}", which is not in the shot.`);
       if (id === pointer)
         throw new Error(`"${scene}" need not list the pointer: "press" brings it.`);
@@ -109,7 +111,7 @@ export function stage(shot: Shot): Staged {
       const out = wait(id, "out", `${id} out`, {
         does: "leave",
         start: cause,
-        by: shot.objects[id].is === "remotion" ? 0 : -40,
+        by: objects[id].is === "remotion" ? 0 : -40,
       });
       if (running[id]) own[running[id]].end = `${out}.end`;
       delete running[id];
@@ -120,7 +122,7 @@ export function stage(shot: Shot): Staged {
     const turns: Record<string, string> = {};
     const next: Record<string, Being> = {};
     for (const id of Object.keys(on)) {
-      const thing: Thing = shot.objects[id];
+      const thing: Thing = objects[id];
       const was = now[id] ?? { capture: thing.capture, at: thing.at, scale: thing.scale };
       const said = beingOf(shot.scenes?.[scene] as Scene, id);
       const is: Being = {
@@ -168,7 +170,7 @@ export function stage(shot: Shot): Staged {
     const room = outs.length ? `${outs[0]}.end` : moving.length ? `${moving[0]}@60%` : cause;
     for (const id of Object.keys(on)) {
       const said = beingOf(shot.scenes?.[scene] as Scene, id);
-      const thing = shot.objects[id];
+      const thing = objects[id];
       const seen = id in before;
       let ready = seen ? (turns[id] ? `${turns[id]}.end` : cause) : room;
       let halfway = ready;
