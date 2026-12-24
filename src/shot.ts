@@ -13,6 +13,9 @@ export type Pick = {
   name?: string;
   /** Words in the name a keyed part goes by; several pick several. */
   key?: string | string[];
+  /** A point, from the object's top left in its own pixels: a place inside a piece or a clip, which
+   * have no parts of their own. */
+  at?: Point;
 };
 
 export type Thing = {
@@ -26,6 +29,9 @@ export type Thing = {
   anchor?: "center" | "top";
   /** Rides a part of another object ("calendar.day"), camera and all. */
   pinned?: string;
+  /** The box it is on. Scenes bring that in first and take it away last, and leave it be while what
+   * is on it changes. */
+  backdrop?: string;
   /** CSS laid on the object itself. */
   style?: Record<string, string | number>;
 
@@ -89,9 +95,10 @@ export type Move = {
   from?: string;
   onto?: string;
   offset?: Point;
-  /** go: where it ends up. */
+  /** go: where it ends up, and how big. `size` is for a box. */
   at?: Point;
   scale?: number;
+  size?: Size;
   /** become: the recording it turns into. show: the one whose parts arrive. */
   capture?: string;
   /** play: seconds of a clip, or frames of a composition; which seconds are heard; words said. */
@@ -109,6 +116,8 @@ export type Being = {
   capture?: string;
   at?: Point;
   scale?: number;
+  /** A box's. */
+  size?: Size;
   /** The part looked at, and how visible the others stay (0.3). */
   only?: string;
   others?: number;
@@ -119,7 +128,8 @@ export type Being = {
 };
 
 export type Scene = {
-  /** Everything on screen, by name. A recording's name alone is the state it is in. */
+  /** Everything on screen, by name. A recording's name alone is the state it is in. What something is
+   * on (its backdrop) is there with it, and need not be said. */
   on: Record<string, string | Being>;
   /** What the pointer presses to bring it about ("panel.save"). */
   press?: string;

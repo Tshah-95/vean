@@ -6,6 +6,7 @@ import { clip } from "./clip";
 import { film, look } from "./export";
 import { lookAt, solveWith } from "./looks";
 import { Project } from "./project";
+import { present } from "./scenes";
 import { serve } from "./server";
 import type { Shot } from "./shot";
 import { likes, things } from "./styles";
@@ -98,7 +99,7 @@ async function main() {
         while (coming.length && coming[0][1].start <= start + 0.02) {
           const [[name, scene]] = coming.splice(0, 1);
           console.log(
-            `\n${name}, ${seconds(scene.start)} to ${seconds(scene.end)}: ${Object.keys(shot.scenes?.[name].on ?? {}).join(", ")}`,
+            `\n${name}, ${seconds(scene.start)} to ${seconds(scene.end)}: ${Object.keys(present(things(shot), shot.scenes?.[name])).join(", ")}`,
           );
         }
         const why = move.rides

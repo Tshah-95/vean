@@ -34,9 +34,24 @@ export function things(shot: Shot): Record<string, Thing> {
     if (!thing.at) throw new Error(`"${id}" does not say where it is: give it an "at".`);
     return [id, thing as Thing];
   });
-  const all = Object.fromEntries(full);
+  const all = beneath(Object.fromEntries(full));
   known.set(shot, all);
   return all;
+}
+
+/** The objects with each backdrop drawn under everything that is on it, wherever it was written. */
+function beneath(all: Record<string, Thing>) {
+  const order = Object.keys(all);
+  for (const [id, { backdrop }] of Object.entries(all)) {
+    if (backdrop === undefined) continue;
+    const under = all[backdrop];
+    if (!under) throw new Error(`"${id}" is on "${backdrop}", which is not in the shot.`);
+    if (backdrop === id || under.backdrop || under.is === "pointer")
+      throw new Error(`"${backdrop}" cannot be the backdrop of "${id}".`);
+    const [from, to] = [order.indexOf(backdrop), order.indexOf(id)];
+    if (from > to) order.splice(to, 0, ...order.splice(from, 1));
+  }
+  return Object.fromEntries(order.map((id) => [id, all[id]]));
 }
 
 /** The objects that are like a style. */

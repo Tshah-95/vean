@@ -418,3 +418,71 @@ test("dragging one title leaves the others, and it can go back to its style", ()
   const same = place(styled, "one", { x: 100, y: 50 });
   expect(explain(same, styled, material).said).toEqual(["one: at is as “heading” has it."]);
 });
+
+/** Words on a panel over a picture, written the wrong way round: the panel last. */
+const covered: Shot = {
+  ...ranked,
+  ends: undefined,
+  styles: {
+    title: { is: "text", backdrop: "band", at: { x: 50, y: 10 }, size: { w: 100, h: 20 } },
+  },
+  objects: {
+    table: ranked.objects.table,
+    ask: { like: "title", says: "Which?" },
+    more: { like: "title", says: "Why?" },
+    band: { is: "box", anchor: "top", at: { x: 50, y: 0 }, size: { w: 100, h: 20 } },
+  },
+  scenes: {
+    bare: { on: { table: {} }, holds: 1 },
+    ask: { on: { table: {}, ask: {} }, holds: 1 },
+    more: { on: { table: {}, more: {} }, holds: 1 },
+    big: { on: { table: {}, band: { size: { w: 100, h: 80 } }, ask: {} }, holds: 1 },
+    gone: { on: { table: {} }, holds: 1 },
+  },
+  moves: {},
+};
+
+test("words are never seen without the backdrop they are on", () => {
+  expect(Object.keys(things(covered))).toEqual(["table", "band", "ask", "more"]);
+  const now = solveWith(covered, lists);
+  let least = 1;
+  for (let t = 0; t < now.ends; t += 1 / 30) {
+    const { ask, more, band } = lookAt(covered, now, lists, t);
+    const words = Math.max(ask.opacity, more.opacity);
+    if (words > 0.35) least = Math.min(least, band.opacity);
+    // Under words, or between two titles, it does not move or fade.
+    if (t > now.scenes.more.start && t < now.scenes.more.end) expect(band.opacity).toBe(1);
+    expect(band.rect.y).toBe(0);
+  }
+  expect(least).toBeGreaterThan(0.95);
+  const at = (name: string) => lookAt(covered, now, lists, now.scenes[name].end - 0.1).band;
+  expect(["bare", "ask", "more", "big", "gone"].map((name) => at(name).opacity)).toEqual([
+    0, 1, 1, 1, 0,
+  ]);
+  expect([at("more").rect.h, at("big").rect.h]).toEqual([20, 80]);
+});
+
+test("a backdrop has to be there, and only a box changes size", () => {
+  const lost = structuredClone(covered);
+  delete lost.objects.band;
+  expect(() => things(lost)).toThrow('"ask" is on "band", which is not in the shot.');
+  const wide = structuredClone(covered);
+  Object.assign(wide.scenes?.bare.on ?? {}, { table: { size: { w: 1, h: 1 } } });
+  expect(() => solveWith(wide, lists)).toThrow("only a box can change");
+});
+
+test("a point on a thing with no parts can be named and pressed", () => {
+  const film = structuredClone(ranked);
+  film.objects.map = {
+    is: "box",
+    at: { x: 100, y: 100 },
+    size: { w: 100, h: 100 },
+    scale: 2,
+    parts: { spot: { at: { x: 30, y: 40 } } },
+  };
+  film.moves = {
+    reach: { object: "pointer", name: "Reach", does: "travel", to: "map.spot", start: "0s" },
+  };
+  const { rect } = lookAt(film, solveWith(film, lists), lists, 2).pointer;
+  expect([rect.x, rect.y]).toEqual([60, 80]);
+});

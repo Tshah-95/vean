@@ -67,10 +67,17 @@ export function sizeOf(thing: Thing, sources: Sources, capture?: string): Size {
   return { w: recording.size.w + pad, h: recording.size.h + pad };
 }
 
+/** How wide a point is taken to be, for what opens out of it. */
+const SPOT = 20;
+
 /** The parts a name stands for on an object, in its own pixels from its top left. */
 export function partsOf(thing: Thing, name: string, sources: Sources, capture?: string): Part[] {
   const recording = recordingOf(thing, sources, capture);
   const wanted = thing.parts?.[name];
+  if (wanted?.at) {
+    const { x, y } = wanted.at;
+    return [{ x: x - SPOT / 2, y: y - SPOT / 2, w: SPOT, h: SPOT, says: "", kind: "text" }];
+  }
   if (!recording || !wanted) throw new Error(`Nothing on it is named "${name}".`);
   const pad = thing.pad ?? 0;
   const found = pick(recording, wanted).map(([, part]) => ({
@@ -191,10 +198,15 @@ export function lookAt(shot: Shot, solved: Solved, sources: Sources, t: number) 
           y: look.rect.y - dy + (anchor === "top" ? 0 : look.rect.h / 2),
         };
         const to = move.at ?? from;
+        const now = {
+          w: mix(size.w, move.size?.w ?? size.w, p),
+          h: mix(size.h, move.size?.h ?? size.h, p),
+        };
+        sizes[move.object] = now;
         look.scale = scale;
         look.rect = boxAt(
           { x: mix(from.x, to.x, p), y: mix(from.y, to.y, p) + dy },
-          size,
+          now,
           scale,
           anchor,
         );

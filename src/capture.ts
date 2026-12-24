@@ -4,7 +4,9 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { type Tab, withChrome } from "./chrome";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Spot, type Tab, withChrome } from "./chrome";
 import type { Project } from "./project";
 import type { Element, Label, Recording } from "./recording";
 
@@ -24,8 +26,14 @@ export type Wanted = Partial<Piece> & {
   pieces?: Record<string, Piece>;
   wide?: number;
   high?: number;
-  /** `press` is a click only where the selector finds something: a switch not yet on. */
-  before?: ({ click: string } | { press: string } | { until: string } | { wait: number })[];
+  /** `press` is a click only where the selector finds something: a switch not yet on. Either can say
+   * where on it: `at`. */
+  before?: (
+    | { click: string; at?: Spot }
+    | { press: string; at?: Spot }
+    | { until: string }
+    | { wait: number }
+  )[];
   /** Recordings that change what the app has saved take turns, lowest first; the rest of a turn
    * (none is turn 0) run together. */
   turn?: number;
@@ -251,11 +259,11 @@ async function visit(tab: Tab, wanted: Wanted, origin: string) {
   for (const step of wanted.before ?? []) {
     if ("wait" in step) await Bun.sleep(step.wait * 1000);
     else if ("press" in step) {
-      if (await tab.run<boolean>(found(step.press))) await tab.click(step.press);
+      if (await tab.run<boolean>(found(step.press))) await tab.click(step.press, step.at);
     } else {
       const css = "click" in step ? step.click : step.until;
       await tab.until(found(css), css, 30);
-      if ("click" in step) await tab.click(css);
+      if ("click" in step) await tab.click(css, step.at);
     }
   }
 }
@@ -324,7 +332,12 @@ export async function capture(project: Project, names: string[], start: string) 
         30,
       );
       await Bun.sleep(1500);
-      await visit(tab, wanted, await tab.run<string>("location.origin"));
+      await visit(tab, wanted, await tab.run<string>("location.origin")).catch(async (error) => {
+        // What was there instead says more than what was not.
+        const seen = join(tmpdir(), `vean-${name}.png`);
+        await writeFile(seen, await tab.picture());
+        throw new Error(`${name}: ${error.message} The page as it stood: ${seen}`);
+      });
       const pieces = wanted.pieces ?? { [name]: wanted as Piece };
       const kept: Awaited<ReturnType<typeof take>>[] = [];
       for (const [id, piece] of Object.entries(pieces))

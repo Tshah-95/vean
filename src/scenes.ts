@@ -20,6 +20,17 @@ export const beingOf = (scene: Scene, id: string): Being => {
   return typeof being === "string" ? { capture: being } : being;
 };
 
+/** Everything on screen in a scene: what it lists, and what any of that is on. */
+export function present(objects: Record<string, Thing>, scene?: Scene): Scene["on"] {
+  const all: Scene["on"] = {};
+  for (const [id, being] of Object.entries(scene?.on ?? {})) {
+    const under = objects[id]?.backdrop;
+    if (under) all[under] ??= scene?.on[under] ?? {};
+    all[id] = being;
+  }
+  return all;
+}
+
 /** How long a scene holds once everything is in place: long enough to read its new words. */
 export function holdOf(shot: Shot, name: string) {
   const all = Object.keys(shot.scenes ?? {});
@@ -54,9 +65,13 @@ export function stage(shot: Shot): Staged {
   /** The plays still to be told when to end. */
   const running: Record<string, string> = {};
 
-  scenes.forEach(([scene, { on, press }], i) => {
+  const backdrops = new Set(Object.values(objects).flatMap(({ backdrop }) => backdrop ?? []));
+
+  scenes.forEach(([scene, said], i) => {
+    const { press } = said;
+    const on = present(objects, said);
     if (shot.moves[scene]) throw new Error(`"${scene}" is both a scene and a move.`);
-    const before = i ? scenes[i - 1][1].on : {};
+    const before = i ? present(objects, scenes[i - 1][1]) : {};
     const after = scenes[i + 1]?.[1];
     settles[scene] = [];
     for (const id of Object.keys(on)) {
@@ -105,13 +120,19 @@ export function stage(shot: Shot): Staged {
       been.add(pointer);
     }
 
-    // What goes.
+    // What goes. A backdrop waits until what was on it has all but gone, so words are never seen
+    // over whatever it covers.
     const gone = Object.keys(before).filter((id) => !(id in on));
+    const cleared = (id: string) => {
+      const last = gone.find((other) => objects[other].backdrop === id);
+      return last && `${scene}-${last}-out@60%`;
+    };
+    const still = (id: string) => objects[id].is === "remotion" || backdrops.has(id);
     const outs = gone.map((id) => {
       const out = wait(id, "out", `${id} out`, {
         does: "leave",
-        start: cause,
-        by: objects[id].is === "remotion" ? 0 : -40,
+        start: cleared(id) ?? cause,
+        by: still(id) ? 0 : -40,
       });
       if (running[id]) own[running[id]].end = `${out}.end`;
       delete running[id];
@@ -123,22 +144,32 @@ export function stage(shot: Shot): Staged {
     const next: Record<string, Being> = {};
     for (const id of Object.keys(on)) {
       const thing: Thing = objects[id];
-      const was = now[id] ?? { capture: thing.capture, at: thing.at, scale: thing.scale };
+      const was = now[id] ?? {
+        capture: thing.capture,
+        at: thing.at,
+        scale: thing.scale,
+        size: thing.size,
+      };
       const said = beingOf(shot.scenes?.[scene] as Scene, id);
       const is: Being = {
         capture: said.capture ?? was.capture,
         at: said.at ?? was.at,
         scale: said.scale ?? was.scale,
+        size: said.size ?? was.size,
         only: said.only,
         others: said.others,
       };
+      if (said.size && thing.is !== "box")
+        throw new Error(
+          `"${scene}" gives "${id}" a size, which only a box can change. Use "scale".`,
+        );
       next[id] = is;
       const seen = id in before;
       // Unseen, it changes before anyone could notice.
       const unseen = { end: `${scene}.start`, lasts: 0.01 };
       const pressed = press?.split(".")[0] === id;
       const turning = is.capture !== was.capture;
-      const going = !same([is.at, is.scale], [was.at, was.scale]);
+      const going = !same([is.at, is.scale, is.size], [was.at, was.scale, was.size]);
       const change = seen ? wait : add;
       if (was.only && was.only !== is.only && !(seen && is.only && !turning && !press))
         add(id, "all", `All of ${id} again`, {
@@ -159,7 +190,12 @@ export function stage(shot: Shot): Staged {
           does: "go",
           at: is.at,
           scale: is.scale,
-          ...(!seen ? unseen : turning && !pressed ? { rides: turns[id] } : { start: cause }),
+          ...(said.size ? { size: is.size } : {}),
+          ...(!seen
+            ? unseen
+            : turning && !pressed
+              ? { rides: turns[id] }
+              : { start: cleared(id) ?? cause }),
         });
     }
 
@@ -167,25 +203,35 @@ export function stage(shot: Shot): Staged {
     const moving = Object.keys(before).flatMap((id) =>
       turns[id] && press?.split(".")[0] !== id ? [turns[id]] : [],
     );
-    const room = outs.length ? `${outs[0]}.end` : moving.length ? `${moving[0]}@60%` : cause;
+    const last = outs.find((_, nth) => cleared(gone[nth])) ?? outs[0];
+    const room = last ? `${last}.end` : moving.length ? `${moving[0]}@60%` : cause;
+    /** When something can come: a backdrop comes first, or gets to where it is going. */
+    const readyFor = (id: string) => {
+      const under = objects[id].backdrop;
+      if (under && !(under in before)) return `${scene}-${under}-in@60%`;
+      return under && turns[under] ? `${turns[under]}@80%` : room;
+    };
     for (const id of Object.keys(on)) {
       const said = beingOf(shot.scenes?.[scene] as Scene, id);
       const thing = objects[id];
       const seen = id in before;
-      let ready = seen ? (turns[id] ? `${turns[id]}.end` : cause) : room;
+      let ready = seen ? (turns[id] ? `${turns[id]}.end` : cause) : readyFor(id);
       let halfway = ready;
       // The first scene is already there on the first frame.
       if (!seen && i) {
         const come = wait(id, "in", `${id} in`, {
           does: "appear",
-          start: room,
-          ...(thing.is === "remotion" ? { by: 0 } : {}),
+          start: readyFor(id),
+          ...(still(id) ? { by: 0 } : {}),
         });
         ready = `${come}.end`;
         halfway = `${come}@50%`;
       }
       if (!seen && thing.is === "remotion")
-        running[id] = add(id, "play", `${id} plays`, { does: "play", start: room });
+        running[id] = add(id, "play", `${id} plays`, {
+          does: "play",
+          start: readyFor(id),
+        });
       if (said.shows)
         ready = `${wait(id, "show", `${id}: ${said.shows} in turn`, {
           does: "show",

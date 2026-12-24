@@ -37,12 +37,67 @@ export type Tab = {
   /** Waits until an expression is true. */
   until: (expression: string, what: string, seconds?: number) => Promise<void>;
   picture: () => Promise<Buffer>;
-  /** A real press of the mouse in the middle of the first thing a selector finds. */
-  click: (css: string) => Promise<void>;
+  /** A real press of the mouse on the first thing a selector finds: its middle, or a point on it. */
+  click: (css: string, at?: Spot) => Promise<void>;
   /** Takes the mouse off the page, so nothing on it is drawn as pointed at. */
   away: () => Promise<void>;
 };
 export type Size = { w: number; h: number };
+/** A point on something: pixels from its top left, or a place, where it is a map. */
+export type Spot = { x: number; y: number } | { lng: number; lat: number };
+
+/** A MapLibre or Mapbox map, as far as finding a place on it goes. */
+type PageMap = {
+  project: (place: [number, number]) => { x: number; y: number };
+  getContainer: () => HTMLElement;
+  isMoving: () => boolean;
+};
+
+/** Runs in every page before its own code: keeps any map the page announces with an event. */
+function keepMaps() {
+  const page = window as unknown as { veanMaps: PageMap[] };
+  page.veanMaps = [];
+  const send = EventTarget.prototype.dispatchEvent;
+  EventTarget.prototype.dispatchEvent = function (event) {
+    const map = event instanceof CustomEvent ? event.detail : undefined;
+    if (typeof map?.project === "function" && typeof map.getContainer === "function")
+      page.veanMaps.push(map);
+    return send.call(this, event);
+  };
+}
+
+/** Runs in the page. Self-contained: it is sent there as text. Where to press, or what is wrong. */
+function aim(css: string, spot?: Spot): { x: number; y: number } | string {
+  const el = document.querySelector(css);
+  if (!el) return `Nothing on the page matches ${css}`;
+  el.scrollIntoView({ block: "nearest" });
+  const box = el.getBoundingClientRect();
+  if (!spot) return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const said = JSON.stringify(spot);
+  let on = spot as { x: number; y: number };
+  if ("lng" in spot) {
+    const map = (window as unknown as { veanMaps?: PageMap[] }).veanMaps?.findLast((one) => {
+      const holder = one.getContainer();
+      return holder.isConnected && (el.contains(holder) || holder.contains(el));
+    });
+    if (!map)
+      return `The page did not say what map is on ${css}, so ${said} cannot be found on it. It says so with an event: dispatchEvent(new CustomEvent("map-ready", { detail: map })). Or give the point in pixels, { "x", "y" }.`;
+    const holder = map.getContainer().getBoundingClientRect();
+    const found = map.project([spot.lng, spot.lat]);
+    on = { x: holder.x - box.x + found.x, y: holder.y - box.y + found.y };
+  }
+  const at = { x: box.x + on.x, y: box.y + on.y };
+  if (on.x < 0 || on.y < 0 || on.x > box.width || on.y > box.height)
+    return `${said} is outside ${css}, which is ${Math.round(box.width)} by ${Math.round(box.height)}.`;
+  const hit = document.elementFromPoint(at.x, at.y);
+  const reached = hit && ("lng" in spot ? hit.matches("canvas") : el.contains(hit));
+  if (reached) return at;
+  const top = hit?.closest("[aria-label], button, a") ?? hit;
+  const name = top?.getAttribute("aria-label") ?? top?.textContent?.trim().slice(0, 40);
+  return hit
+    ? `At ${said} on ${css} something else is in front: ${top?.tagName.toLowerCase()}${name ? ` "${name}"` : ""}.`
+    : `${said} on ${css} is off the page as it stands. Make it wider or higher.`;
+}
 
 export async function withChrome<T>(size: Size, work: (tab: () => Promise<Tab>) => Promise<T>) {
   const home = mkdtempSync(join(tmpdir(), "vean-"));
@@ -104,27 +159,35 @@ export async function withChrome<T>(size: Size, work: (tab: () => Promise<Tab>) 
         deviceScaleFactor: 1,
         mobile: false,
       });
+      await ask("Page.enable");
+      await ask("Page.addScriptToEvaluateOnNewDocument", { source: `(${keepMaps.toString()})()` });
+      const until: Tab["until"] = async (expression, what, seconds = 10) => {
+        for (let i = 0; i < seconds * 10; i++) {
+          // A page still navigating throws; it is asked again.
+          if (await run<boolean>(expression).catch(() => false)) return;
+          await Bun.sleep(100);
+        }
+        throw new Error(`Waited ${seconds}s for ${what}.`);
+      };
       return {
         run,
+        until,
         open: async (url) => {
           await ask("Page.navigate", { url });
-        },
-        until: async (expression, what, seconds = 10) => {
-          for (let i = 0; i < seconds * 10; i++) {
-            // A page still navigating throws; it is asked again.
-            if (await run<boolean>(expression).catch(() => false)) return;
-            await Bun.sleep(100);
-          }
-          throw new Error(`Waited ${seconds}s for ${what}.`);
         },
         away: async () => {
           await ask("Input.dispatchMouseEvent", { type: "mouseMoved", x: -10, y: -10 });
         },
-        click: async (css) => {
-          const at = await run<{ x: number; y: number } | null>(
-            `(() => { const el = document.querySelector(${JSON.stringify(css)}); if (!el) return null; el.scrollIntoView({ block: "nearest" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+        click: async (css, spot) => {
+          // A place is only somewhere once the map is up and has stopped.
+          if (spot && "lng" in spot)
+            await until("veanMaps.length > 0 && veanMaps.every((m) => !m.isMoving())", "").catch(
+              () => undefined,
+            );
+          const at = await run<{ x: number; y: number } | string>(
+            `(${aim.toString()})(${JSON.stringify(css)}, ${JSON.stringify(spot)})`,
           );
-          if (!at) throw new Error(`Nothing on the page matches ${css}`);
+          if (typeof at === "string") throw new Error(at);
           for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
             await ask("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
         },

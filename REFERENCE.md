@@ -56,6 +56,7 @@ to get there from the one before.
 | `{}` | As it last was |
 | `"by-rent"` | The recording it is in. The same as `{ "capture": "by-rent" }` |
 | `capture`, `at`, `scale` | Its recording, place and size. It keeps them until a scene says otherwise |
+| `size` | A box's `{ "w", "h" }`, kept the same way, so a panel can grow into the next scene |
 | `only`, `others` | The part looked at, and how visible the others stay (0.3). For this scene alone |
 | `shows`, `every`, `how` | A part that arrives in turn |
 
@@ -94,7 +95,7 @@ a second to leave, one to `become`), times the film's `pace`: 0.8 is brisker, 1.
 
 `anchor: "top"` makes `at` the middle of its top edge, for something that changes height.
 
-Any object can have `scale`, `style` (CSS, camelCase) and `pinned`: a part of another object
+Any object can have `scale`, `style` (CSS, camelCase), `backdrop` (below) and `pinned`: a part of another object
 (`"panel.how"`) it rides, with `at` counted from that part's top left.
 
 | `is` | What it takes |
@@ -123,6 +124,26 @@ what is its own:
 A style can hold anything an object can. `style` adds to the style's CSS; anything else replaces what
 the style says. Change the style and everything like it follows: `vean set <film> title.at.y 240`.
 
+**Words over a picture need a backdrop.** Give the words the box they are on, and scenes keep the two in
+order: the box is there before the words come and until they have gone, so they are never seen over
+what it covers.
+
+```json
+"styles": { "title": { "is": "text", "backdrop": "band", "at": { "x": 540, "y": 290 } } },
+"objects": {
+  "map":  { "is": "remotion", "piece": "Map" },
+  "band": { "is": "box", "anchor": "top", "at": { "x": 540, "y": 0 }, "size": { "w": 1080, "h": 580 },
+            "style": { "backgroundColor": "#fff" } },
+  "ask":  { "like": "title", "says": "Where would you live?" },
+  "rent": { "like": "title", "says": "Rent you can pay" }
+}
+```
+
+A scene lists the words and not the box, which comes along. While one title follows another on it, the
+box stays. To change its size on the way, list it: `"rent": { "on": { "map": {}, "band": { "size": { "w": 1080, "h": 1920 } }, "rent": {} } }`.
+Several things can be on one box, recordings too, and it is drawn under all of them wherever it is
+written.
+
 **Parts of a recording.** `parts` gives names to what moves aim at:
 `{ "row": { "label": "row" }, "two": { "label": "row", "key": ["Oslo", "Kyoto"] }, "save": { "name": "Save" } }`.
 `label` is one you gave in `captures.json`, `key` picks among its named ones by words in their names, `name` is a part's own id (`vean parts <film>` lists them),
@@ -130,8 +151,9 @@ the style says. Change the style and everything like it follows: `vean set <film
 those words. `paint` restyles a part by its name: `{ "row": { "backgroundColor": "#fff" } }`; `"*"` is
 the whole recording. Hide a column with `{ "display": "none" }`.
 
-**Aiming at a place inside a piece.** What a Remotion piece draws has no named parts. Put a `box` with
-no style over the place, and `press` or `open` from that.
+**Aiming at a place inside a piece.** What a Remotion piece or a clip draws has no named parts, so name
+a point on it, from its top left: `"parts": { "spot": { "at": { "x": 560, "y": 860 } } }`. Then `press`
+`"map.spot"`, or `open` a card `from` it.
 
 **Cues for a Remotion piece.** `{ "when": "rent.end" }` anywhere in `props` becomes the composition's
 own frame number at that moment.
@@ -185,6 +207,14 @@ own frame number at that moment.
 it finds, and stops if there is nothing), `press` (the same, but goes on without it), `until` (wait
 for a selector) and `wait` (seconds). `css` is the piece to keep. `labels` name what the page has no name for: `row 1`, `row 2`. Before
 recording, the mouse is taken off the page.
+
+**Clicking a point.** A map or a drawing is one element, so say where on it with `at`:
+`{ "click": "canvas", "at": { "x": 312, "y": 480 } }`, in pixels from its top left. On a MapLibre or Mapbox
+map it can be a place, wherever the map happens to be looking:
+`{ "click": ".maplibregl-map", "at": { "lng": -78.93, "lat": 36.0 } }`. For that the page has to announce
+its map, once it is up, with any event that carries it:
+`element.dispatchEvent(new CustomEvent("map-ready", { detail: map }))`. If something else is in front of
+the point, or it is out of view, the recording stops and says so, with a picture of the page.
 
 **Things that move about need names of their own.** With a `key`, where in it its name is, a row goes
 by that name wherever it stands, and so does what it holds (`score: Oslo`). Only a part with a `key` of
