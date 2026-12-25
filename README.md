@@ -87,4 +87,4 @@ native renderer that has to match these frames.
 This replaced the first VEAN, an editing core on MLT, in December 2026. That version is kept at the
 tag [`vean-1`](https://github.com/Tshah-95/vean/tree/vean-1).
 
-AGPL-3.0.
+MIT. The version at `vean-1` stays AGPL-3.0.

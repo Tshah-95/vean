@@ -2,7 +2,7 @@
   "name": "vean",
   "version": "2.0.0",
   "description": "One timeline for footage, motion graphics and your real product, edited by hand or by an AI.",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "bin": { "vean": "src/cli.ts" },
   "scripts": {
